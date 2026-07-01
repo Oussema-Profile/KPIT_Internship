@@ -1,0 +1,9 @@
+cantools
+matplotlib
+openpyxl
+pandas
+PyQt5
+pyqtgraph
+
+python-qt5
+numpy
