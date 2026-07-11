@@ -2,8 +2,13 @@ import math
 import os
 import sys
 from pathlib import Path
-from Importation.excel_importer import load_excel
 
+from Importation.data_importer import DataImporter
+from Importation.validation import ImporterValidator
+from Importation.database_builder import DatabaseBuilder
+from Importation.communication_models import CommunicationDatabase
+
+from PyQt6.QtWidgets import QMessageBox
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QAction
 from PyQt6.QtWidgets import (
@@ -13,12 +18,11 @@ from PyQt6.QtWidgets import (
 
 from GUI.ui import BottomPanel, LeftPanel, RightPanel, WorkspacePanel
 
-
 class SignalAnalyzerWindow(QMainWindow):
-    def __init__(self, frames):
-        super().__init__()
-        self.frames = frames
 
+    def __init__(self, database):
+        super().__init__()
+        self.database = database
         self.setWindowTitle("Automotive Signal Analyzer")
         self.resize(1400, 900)
 
@@ -116,7 +120,12 @@ class SignalAnalyzerWindow(QMainWindow):
         page_layout.setSpacing(8)
 
         # Initialize presentation panels
-        self.left_panel = LeftPanel(can_frames=self.frames, lin_frames=[])
+        self.left_panel = LeftPanel(
+
+            can_frames=list(self.database.can_frames.values()),
+
+            lin_frames=list(self.database.lin_frames.values())
+        )
         self.workspace = WorkspacePanel()
         self.right_panel = RightPanel()
         self.bottom_panel = BottomPanel()
@@ -139,8 +148,18 @@ class SignalAnalyzerWindow(QMainWindow):
         self.left_panel.signal_selected.connect(self.show_signal)
         self.workspace.cursor_delta_changed.connect(self.bottom_panel.set_measured_deltas)
 
-        self.bottom_panel.set_message(f"Loaded {len(self.frames)} frames into workspace")
+        total_frames = (
 
+                len(self.database.can_frames)
+
+                +
+                len(self.database.lin_frames)
+
+        )
+        self.bottom_panel.set_message(
+
+            f"Loaded {total_frames} frames."
+        )
         self.central_stack.addWidget(workspace_page_widget)  # Added at Index 1
 
     def _setup_top_ingestion_ribbon(self):
@@ -188,14 +207,67 @@ class SignalAnalyzerWindow(QMainWindow):
         self.lin_toolbar.setVisible(True)
 
     def _exec_file_import_dialog(self, protocol_type, file_filter):
-        """Triggers local filesystem query, updates history lists, and auto-routes views."""
-        path, _ = QFileDialog.getOpenFileName(self, f"Select {protocol_type} Resource Target", "", file_filter)
-        if path:
-            filename = os.path.basename(path)
 
-            # Switch views immediately since an import task is occurring
-            self._show_main_workspace()
-            self.bottom_panel.set_message(f"Imported {protocol_type} resource: {filename}")
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            f"Select {protocol_type} Resource Target",
+            "",
+            file_filter
+        )
+
+        if not path:
+            return
+
+        # ==============================
+        # 1. IMPORT
+        # ==============================
+        importer = DataImporter()
+
+        if protocol_type == "CAN":
+            imported_data = importer.import_database(can_file=path)
+            raw_data = imported_data[protocol_type]
+        else:
+            imported_data = importer.import_database(lin_file=path)
+            raw_data = imported_data[1]
+
+        # ==============================
+        # 2. VALIDATION
+        # ==============================
+        validator = ImporterValidator()
+
+        validated = validator.validate(raw_data)
+
+        if validated.get("type") == "error":
+            QMessageBox.critical(
+                self,
+                "Database Validation",
+                "\n".join(validated.get("errors", []))
+            )
+            return
+
+        # ==============================
+        # 3. BUILD DATABASE
+        # ==============================
+        builder = DatabaseBuilder()
+
+        self.database = builder.build_database(validated)
+
+        # ==============================
+        # 4. UPDATE GUI
+        # ==============================
+        self.left_panel.load_database(self.database)
+
+        total_frames = (
+                len(self.database.can_frames)
+                + len(self.database.lin_frames)
+        )
+
+        self.bottom_panel.set_message(
+            f"{protocol_type} database imported successfully. "
+            f"{total_frames} frames loaded."
+        )
+
+        self._show_main_workspace()
 
     def show_signal(self, frame, signal):
         self.right_panel.update_visualization_displays(signal.signal_name, getattr(signal, 'offset', 0.0),
@@ -221,14 +293,15 @@ def _load_stylesheet(app):
 
 
 def run_app():
-    project_root = Path(__file__).resolve().parents[1]
-    excel_path = project_root / "data" / "imports" / "automotive_can_signal_database.xlsx"
 
     qt_app = QApplication(sys.argv)
+
     _load_stylesheet(qt_app)
 
-    frames = load_excel(str(excel_path))
-    window = SignalAnalyzerWindow(frames)
+    database = CommunicationDatabase()
+
+    window = SignalAnalyzerWindow(database)
+
     window.show()
 
     return qt_app.exec()
