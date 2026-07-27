@@ -7,36 +7,43 @@ from Importation.data_importer import DataImporter
 from Importation.validation import ImporterValidator
 from Importation.database_builder import DatabaseBuilder
 from Importation.communication_models import CommunicationDatabase
+from Decoding.decoder_engine import DecoderEngine
+
+from Traces.traces_import import TraceImporter
 
 from PyQt6.QtWidgets import QMessageBox
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QAction
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QSplitter, QVBoxLayout, QWidget,
-    QToolBar, QFileDialog, QStackedWidget, QLabel, QPushButton, QHBoxLayout
+    QToolBar, QFileDialog, QStackedWidget, QLabel, QPushButton, QHBoxLayout,
+    QFrame, QProgressBar
 )
 
 from GUI.ui import BottomPanel, LeftPanel, RightPanel, WorkspacePanel
+
 
 class SignalAnalyzerWindow(QMainWindow):
 
     def __init__(self, database):
         super().__init__()
         self.database = database
+        self.trace_database = None
+        self.decoded_database = None
         self.setWindowTitle("Automotive Signal Analyzer")
-        self.resize(1400, 900)
+        self.resize(1600, 1000)
 
         # 1. Initialize the Central Multi-Page Stack Manager
         self.central_stack = QStackedWidget()
         self.setCentralWidget(self.central_stack)
 
         # 2. Build out the Pages
-        self._setup_menu_bar()              # Top Windows System Menu Bar
-        self._setup_top_ingestion_ribbon()   # Protocol Toolbars (Hidden on Welcome Page)
-        self._build_welcome_page()          # Page index 0
-        self._build_main_workspace()        # Page index 1
+        self._setup_menu_bar()
+        self._setup_top_ingestion_ribbon()
+        self._build_welcome_page()
+        self._build_main_workspace()
 
-        # 3. Show Welcome Page initially and configure toolbar states
+        # 3. Show Welcome Page initially
         self.central_stack.setCurrentIndex(0)
         self.can_toolbar.setVisible(False)
         self.lin_toolbar.setVisible(False)
@@ -71,129 +78,230 @@ class SignalAnalyzerWindow(QMainWindow):
         help_menu.addAction(about_act)
 
     def _build_welcome_page(self):
-        """Constructs a clean landing interface with loading shortcuts."""
+        """Clean minimal welcome page with loading actions."""
         welcome_widget = QWidget()
+        welcome_widget.setObjectName("appSurface")
         welcome_layout = QVBoxLayout(welcome_widget)
         welcome_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        welcome_layout.setSpacing(20)
+        welcome_layout.setSpacing(24)
 
         # Welcome Text Header
-        title_lbl = QLabel("Welcome to Automotive Signal Analyzer")
-        title_lbl.setStyleSheet("font-size: 24px; font-weight: bold; color: #3498db;")
-        subtitle_lbl = QLabel("Select an onboarding action to initialize telemetry processing pipelines.")
-        subtitle_lbl.setStyleSheet("font-size: 14px; color: #7f8c8d;")
+        title_lbl = QLabel("🔧 Automotive Signal Analyzer")
+        title_lbl.setStyleSheet("font-size: 26px; font-weight: 700; color: #f3f6fb;")
+
+        subtitle_lbl = QLabel("Professional CAN / LIN Bus Analysis Platform")
+        subtitle_lbl.setStyleSheet("font-size: 13px; color: #8e9bad;")
 
         # Quick Start Action Buttons
         btn_layout = QHBoxLayout()
-        btn_layout.setSpacing(15)
+        btn_layout.setSpacing(16)
+        btn_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
         btn_load_can = QPushButton("🔌 Load CAN Database")
-        btn_load_can.setFixedSize(200, 50)
+        btn_load_can.setObjectName("actionButton")
+        btn_load_can.setFixedSize(220, 48)
         btn_load_can.setCursor(Qt.CursorShape.PointingHandCursor)
         btn_load_can.clicked.connect(
-            lambda: self._exec_file_import_dialog("CAN", "Spreadsheet Matrix (*.xlsx *.csv)"))
+            lambda: self._exec_file_import_dialog(
+                "CAN",
+                "CAN Databases (*.dbc *.xlsx *.csv)"
+            )
+        )
 
-        btn_skip = QPushButton("📊 Go straight to Workspace →")
-        btn_skip.setFixedSize(220, 50)
+        btn_load_lin = QPushButton("⚡ Load LIN Database")
+        btn_load_lin.setObjectName("secondaryButton")
+        btn_load_lin.setFixedSize(220, 48)
+        btn_load_lin.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_load_lin.clicked.connect(
+            lambda: self._exec_file_import_dialog(
+                "LIN",
+                "LIN Description Files (*.ldf *.xlsx)"
+            )
+        )
+
+        btn_skip = QPushButton("📊 Open Workspace →")
+        btn_skip.setObjectName("ghostButton")
+        btn_skip.setFixedSize(200, 48)
         btn_skip.setCursor(Qt.CursorShape.PointingHandCursor)
-        btn_skip.setStyleSheet("background-color: #2ecc71; color: white; font-weight: bold; border-radius: 4px;")
         btn_skip.clicked.connect(self._show_main_workspace)
 
         btn_layout.addWidget(btn_load_can)
+        btn_layout.addWidget(btn_load_lin)
         btn_layout.addWidget(btn_skip)
 
+        # Status / Loading indicator
+        self.welcome_status = QLabel("")
+        self.welcome_status.setStyleSheet("color: #8e9bad; font-size: 10pt;")
+        self.welcome_status.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
         # Compile Layout
-        welcome_layout.addStretch()
+        welcome_layout.addStretch(2)
         welcome_layout.addWidget(title_lbl, alignment=Qt.AlignmentFlag.AlignCenter)
         welcome_layout.addWidget(subtitle_lbl, alignment=Qt.AlignmentFlag.AlignCenter)
-        welcome_layout.addSpacing(10)
+        welcome_layout.addSpacing(30)
         welcome_layout.addLayout(btn_layout)
-        welcome_layout.addStretch()
+        welcome_layout.addSpacing(16)
+        welcome_layout.addWidget(self.welcome_status, alignment=Qt.AlignmentFlag.AlignCenter)
+        welcome_layout.addStretch(3)
 
-        self.central_stack.addWidget(welcome_widget)  # Added at Index 0
+        self.central_stack.addWidget(welcome_widget)  # Index 0
 
     def _build_main_workspace(self):
-        """Assembles your primary multi-panel splitting layout engine."""
+        """
+        Build the main analysis workspace.
+        """
+
         workspace_page_widget = QWidget()
-        page_layout = QVBoxLayout(workspace_page_widget)
-        page_layout.setContentsMargins(0, 0, 0, 0)
-        page_layout.setSpacing(8)
 
-        # Initialize presentation panels
-        self.left_panel = LeftPanel(
-
-            can_frames=list(self.database.can_frames.values()),
-
-            lin_frames=list(self.database.lin_frames.values())
+        page_layout = QVBoxLayout(
+            workspace_page_widget
         )
+
+        page_layout.setContentsMargins(
+            0, 0, 0, 0
+        )
+
+        # Panels
+
+        self.left_panel = LeftPanel(
+            can_frames=list(
+                self.database.can_frames.values()
+            ),
+            lin_frames=list(
+                self.database.lin_frames.values()
+            )
+        )
+
         self.workspace = WorkspacePanel()
+
         self.right_panel = RightPanel()
+
         self.bottom_panel = BottomPanel()
 
-        # Layout Splitter Assembly
-        main_splitter = QSplitter(Qt.Orientation.Horizontal)
-        main_splitter.addWidget(self.left_panel)
-        main_splitter.addWidget(self.workspace)
-        main_splitter.addWidget(self.right_panel)
-        main_splitter.setStretchFactor(0, 1)
-        main_splitter.setStretchFactor(1, 4)
-        main_splitter.setStretchFactor(2, 1)
-        main_splitter.setSizes([280, 720, 280])
+        # Splitter
 
-        # Pack splitter components and structural bottom status bar
-        page_layout.addWidget(main_splitter, 1)
-        page_layout.addWidget(self.bottom_panel, 0)
+        main_splitter = QSplitter(
+            Qt.Orientation.Horizontal
+        )
 
-        # Bind interactive signals across core layout models
-        self.left_panel.signal_selected.connect(self.show_signal)
-        self.workspace.cursor_delta_changed.connect(self.bottom_panel.set_measured_deltas)
+        main_splitter.setObjectName(
+            "mainSplitter"
+        )
+
+        main_splitter.addWidget(
+            self.left_panel
+        )
+
+        main_splitter.addWidget(
+            self.workspace
+        )
+
+        main_splitter.addWidget(
+            self.right_panel
+        )
+
+        main_splitter.setStretchFactor(
+            0, 1
+        )
+
+        main_splitter.setStretchFactor(
+            1, 4
+        )
+
+        main_splitter.setStretchFactor(
+            2, 1
+        )
+
+        main_splitter.setSizes(
+            [
+                300,
+                900,
+                350
+            ]
+        )
+
+        page_layout.addWidget(
+            main_splitter,
+            1
+        )
+
+        page_layout.addWidget(
+            self.bottom_panel
+        )
+
+        # =============================
+        # Signal connections
+        # =============================
+
+        self.left_panel.signal_selected.connect(
+            self.show_signal
+        )
+
+        self.workspace.cursor_delta_changed.connect(
+            self.bottom_panel.set_measured_deltas
+        )
+
+        # Plot point -> Right Inspector
+
+        self.workspace.point_selected.connect(
+            self.right_panel.update_point
+        )
 
         total_frames = (
-
                 len(self.database.can_frames)
-
                 +
                 len(self.database.lin_frames)
-
         )
-        self.bottom_panel.set_message(
 
+        self.bottom_panel.set_message(
             f"Loaded {total_frames} frames."
         )
-        self.central_stack.addWidget(workspace_page_widget)  # Added at Index 1
+
+        self.central_stack.addWidget(
+            workspace_page_widget
+        )
 
     def _setup_top_ingestion_ribbon(self):
         """Creates top panel toolbars divided specifically for high-speed file loading."""
         # --- CAN FILE INGESTION CONTROLS ---
         self.can_toolbar = QToolBar("CAN Ingestion Segment")
+        self.can_toolbar.setObjectName("commandBar")
         self.can_toolbar.setMovable(False)
         self.addToolBar(Qt.ToolBarArea.TopToolBarArea, self.can_toolbar)
 
         load_can_log = QAction("🔌 Load CAN Log (.blf/.asc)", self)
-        load_can_excel = QAction("📊 Load CAN Database (.xlsx/.csv)", self)
-        self.can_toolbar.addAction(load_can_log)
-        self.can_toolbar.addAction(load_can_excel)
+        load_can_database = QAction("📊 Load CAN Database (.dbc/.xlsx/.csv)", self)
 
-        # Generates clean structural row split for the next protocol toolbar group
+        self.can_toolbar.addAction(load_can_log)
+        self.can_toolbar.addAction(load_can_database)
+
         self.addToolBarBreak(Qt.ToolBarArea.TopToolBarArea)
 
         # --- LIN FILE INGESTION CONTROLS ---
         self.lin_toolbar = QToolBar("LIN Ingestion Segment")
+        self.lin_toolbar.setObjectName("commandBar")
         self.lin_toolbar.setMovable(False)
         self.addToolBar(Qt.ToolBarArea.TopToolBarArea, self.lin_toolbar)
 
         load_lin_log = QAction("⚡ Load LIN Log (.asc)", self)
-        load_lin_excel = QAction("📋 Load LIN Specification (.xlsx)", self)
+        load_lin_excel = QAction("📋 Load LIN Specification (.xlsx/.ldf)", self)
+
         self.lin_toolbar.addAction(load_lin_log)
         self.lin_toolbar.addAction(load_lin_excel)
 
         # Connect dialog triggers
-        load_can_log.triggered.connect(lambda: self._exec_file_import_dialog("CAN", "Log Trace Files (*.blf *.asc)"))
-        load_can_excel.triggered.connect(
-            lambda: self._exec_file_import_dialog("CAN", "Spreadsheet Matrix (*.xlsx *.csv)"))
-        load_lin_log.triggered.connect(lambda: self._exec_file_import_dialog("LIN", "LIN Records (*.asc)"))
+        load_can_log.triggered.connect(
+            lambda: self._exec_file_import_dialog("CAN", "Log Trace Files (*.blf *.asc)")
+        )
+        load_can_database.triggered.connect(
+            lambda: self._exec_file_import_dialog("CAN", "CAN Databases (*.dbc *.xlsx *.csv)")
+        )
+        load_lin_log.triggered.connect(
+            lambda: self._exec_file_import_dialog("LIN", "LIN Records (*.asc)")
+        )
         load_lin_excel.triggered.connect(
-            lambda: self._exec_file_import_dialog("LIN", "LIN Description Files (*.ldf *.xlsx)"))
+            lambda: self._exec_file_import_dialog("LIN", "LIN Description Files (*.ldf *.xlsx)")
+        )
 
     # --- Page Flipping View Control Operations ---
     def _show_welcome_page(self):
@@ -207,7 +315,6 @@ class SignalAnalyzerWindow(QMainWindow):
         self.lin_toolbar.setVisible(True)
 
     def _exec_file_import_dialog(self, protocol_type, file_filter):
-
         path, _ = QFileDialog.getOpenFileName(
             self,
             f"Select {protocol_type} Resource Target",
@@ -218,26 +325,51 @@ class SignalAnalyzerWindow(QMainWindow):
         if not path:
             return
 
-        # ==============================
-        # 1. IMPORT
-        # ==============================
+        extension = Path(path).suffix.lower()
+
+        # =====================================================
+        # TRACE IMPORT
+        # =====================================================
+        if extension in [".blf", ".asc", ".ttl"]:
+            self.welcome_status.setText("⏳ Importing trace file...")
+            QApplication.processEvents()
+
+            trace_importer = TraceImporter()
+            trace_database = trace_importer.import_trace(path)
+            self.trace_database = trace_database
+
+            self._decode_if_ready()
+
+            self.bottom_panel.set_message(
+                f"Trace imported successfully. "
+                f"{trace_database.get_frame_count()} frames loaded."
+            )
+            self._show_main_workspace()
+            return
+
+        # =====================================================
+        # DATABASE IMPORT
+        # =====================================================
+        self.welcome_status.setText(f"⏳ Loading {protocol_type} database...")
+        QApplication.processEvents()
+
         importer = DataImporter()
 
         if protocol_type == "CAN":
             imported_data = importer.import_database(can_file=path)
-            raw_data = imported_data[protocol_type]
+            raw_data = imported_data["CAN"]
         else:
             imported_data = importer.import_database(lin_file=path)
-            raw_data = imported_data[1]
+            raw_data = imported_data["LIN"]
 
-        # ==============================
-        # 2. VALIDATION
-        # ==============================
+        # =====================================================
+        # VALIDATION
+        # =====================================================
         validator = ImporterValidator()
-
         validated = validator.validate(raw_data)
 
         if validated.get("type") == "error":
+            self.welcome_status.setText("❌ Import failed — see dialog")
             QMessageBox.critical(
                 self,
                 "Database Validation",
@@ -245,21 +377,21 @@ class SignalAnalyzerWindow(QMainWindow):
             )
             return
 
-        # ==============================
-        # 3. BUILD DATABASE
-        # ==============================
+        # =====================================================
+        # BUILD COMMUNICATION DATABASE
+        # =====================================================
         builder = DatabaseBuilder()
-
         self.database = builder.build_database(validated)
+        self._decode_if_ready()
 
-        # ==============================
-        # 4. UPDATE GUI
-        # ==============================
-        self.left_panel.load_database(self.database)
-
+        # Update GUI
+        self.left_panel.load_database(
+            self.database,
+            self.decoded_database
+        )
         total_frames = (
-                len(self.database.can_frames)
-                + len(self.database.lin_frames)
+            len(self.database.can_frames) +
+            len(self.database.lin_frames)
         )
 
         self.bottom_panel.set_message(
@@ -269,23 +401,81 @@ class SignalAnalyzerWindow(QMainWindow):
 
         self._show_main_workspace()
 
-    def show_signal(self, frame, signal):
-        self.right_panel.update_visualization_displays(signal.signal_name, getattr(signal, 'offset', 0.0),
-                                                       getattr(signal, 'unit', '-'))
-        self.bottom_panel.set_message(f"{frame.frame_name} / {signal.signal_name} selected")
+    def _decode_if_ready(self):
+        """
+        Decode the trace once both the communication
+        database and trace database are available.
+        """
 
-        x_values = [index * 0.05 for index in range(240)]
-        base = signal.offset
-        amplitude = max(signal.scaling_factor * 50.0, 1.0)
-        y_values = [
-            base + amplitude * math.sin((index / 18.0) + (signal.start_bit / 8.0))
-            for index in range(240)
-        ]
+        if self.trace_database is None:
+            return
 
-        target_chart = "VehicleSpeed" if "speed" in signal.signal_name.lower() else "EngineSpeed"
-        self.workspace.update_plot_stream(target_chart, x_values, y_values)
+        if (
+                len(self.database.can_frames) == 0 and
+                len(self.database.lin_frames) == 0
+        ):
+            return
 
+        decoder = DecoderEngine()
 
+        self.decoded_database = decoder.decode(
+            self.trace_database,
+            self.database
+        )
+
+        self.bottom_panel.set_message(
+            "Trace decoded successfully."
+        )
+
+    def show_signal(
+            self,
+            frame,
+            signal,
+            bus_type="CAN"
+    ):
+
+        if self.decoded_database is None:
+            self.bottom_panel.set_message(
+                "No decoded trace available."
+            )
+
+            return
+
+        decoded_signal = (
+            self.decoded_database.get_signal(
+                frame,
+                signal
+            )
+        )
+
+        if decoded_signal is None:
+            QMessageBox.warning(
+                self,
+                "Signal unavailable",
+                "No decoded samples found for this signal."
+            )
+
+            return
+
+        # Update inspector
+
+        self.right_panel.update_signal(
+            frame,
+            signal,
+            decoded_signal,
+            bus_type
+        )
+
+        # Plot signal
+
+        self.workspace.plot_signal(
+            decoded_signal
+        )
+
+        self.bottom_panel.set_message(
+            f"{frame.frame_name} / "
+            f"{signal.signal_name} selected"
+        )
 def _load_stylesheet(app):
     stylesheet_path = Path(__file__).resolve().parent / "ui" / "styles" / "dark_theme.qss"
     if stylesheet_path.exists():
@@ -293,15 +483,17 @@ def _load_stylesheet(app):
 
 
 def run_app():
-
     qt_app = QApplication(sys.argv)
+    qt_app.setStyle("Fusion")
 
     _load_stylesheet(qt_app)
 
     database = CommunicationDatabase()
-
     window = SignalAnalyzerWindow(database)
-
     window.show()
 
     return qt_app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(run_app())

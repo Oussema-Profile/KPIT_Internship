@@ -1,31 +1,61 @@
 import can
 
-from Importation.communication_models import TraceMessage
-
+from Importation.communication_models import TraceFrame
+from Importation.communication_models import TraceDatabase
 
 class BLFParser:
     """
-    Parser for Vector BLF trace files.
+    BLF Parser using python-can internally.
+
+    Responsibilities:
+    - Read BLF files.
+    - Convert python-can messages.
+    - Build TraceDatabase.
     """
 
+
     def parse(self, file_path):
-        """
-        Parse a BLF file and yield TraceMessage objects.
-        """
 
-        reader = can.BLFReader(str(file_path))
+        trace_database = TraceDatabase()
 
-        for msg in reader:
 
-            yield TraceMessage(
-                timestamp=msg.timestamp,
-                protocol="CAN",
-                channel=msg.channel,
-                frame_id=msg.arbitration_id,
-                dlc=msg.dlc,
-                data=bytes(msg.data),
-                direction="Rx",          # Placeholder
-                is_extended=msg.is_extended_id,
-                is_remote=msg.is_remote_frame,
-                is_error=msg.is_error_frame,
+        reader = can.BLFReader(file_path)
+
+
+        for message in reader:
+
+
+            trace_frame = TraceFrame(
+
+                timestamp=message.timestamp,
+
+                frame_id=message.arbitration_id,
+
+                dlc=message.dlc,
+
+                data=bytes(message.data),
+
+                direction=self._get_direction(message)
+
             )
+
+
+            trace_database.add_frame(trace_frame)
+
+
+        return trace_database
+
+
+
+    def _get_direction(self, message):
+
+        """
+        Convert python-can direction
+        into project format.
+        """
+
+        if message.is_rx:
+
+            return "Rx"
+
+        return "Tx"

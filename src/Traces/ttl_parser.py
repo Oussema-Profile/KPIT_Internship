@@ -1,4 +1,4 @@
-from Importation.communication_models import TraceMessage
+from Importation.communication_models import TraceFrame
 
 
 class TTLParser:

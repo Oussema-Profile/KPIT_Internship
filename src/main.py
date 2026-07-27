@@ -16,3 +16,5 @@ from GUI.app import run_app
 if __name__ == "__main__":
     # Natively hands control over to the PyQt6 event stream loop
     raise SystemExit(run_app())
+
+

@@ -1,99 +1,708 @@
-import numpy as np
 import pyqtgraph as pg
+
 from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import (
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QVBoxLayout,
+    QWidget,
+    QPushButton,
+    QDoubleSpinBox,
+    QComboBox
+)
 
 
 class WorkspacePanel(QWidget):
-    cursor_delta_changed = pyqtSignal(float, float, float)
+
+    cursor_delta_changed = pyqtSignal(
+        float,
+        float,
+        float
+    )
+
+    point_selected = pyqtSignal(
+        object
+    )
+
 
     def __init__(self):
-        super().__init__()
-        self.setObjectName("workspacePanel")
 
-        title = QLabel("Synchronized Signal Workspace")
-        title.setObjectName("panelTitle")
-        subtitle = QLabel("Linked time-axis views with draggable cursor measurements")
-        subtitle.setObjectName("panelSubtitle")
+        super().__init__()
+
+        self.setObjectName(
+            "workspacePanel"
+        )
+
+
+        self.plot_data = {}
+
+        self.communication_events = []
+
+
+        pg.setConfigOptions(
+            antialias=True,
+            background="#121821",
+            foreground="#d8dee9"
+        )
+
+
+        # =================================================
+        # Header
+        # =================================================
+
+        title = QLabel(
+            "Synchronized Signal Workspace"
+        )
+
+        title.setObjectName(
+            "panelTitle"
+        )
+
+
+        subtitle = QLabel(
+            "Zoom, pan and communication event analysis"
+        )
+
+        subtitle.setObjectName(
+            "panelSubtitle"
+        )
+
 
         header = QFrame()
-        header.setObjectName("workspaceHeader")
-        header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(12, 10, 12, 10)
-        header_layout.addWidget(title)
+
+        header_layout = QHBoxLayout(
+            header
+        )
+
+        header_layout.addWidget(
+            title
+        )
+
         header_layout.addStretch(1)
-        header_layout.addWidget(subtitle)
 
-        # Global config options set before layout instantiations to satisfy PyQt6/Python 3.14 rules
-        pg.setConfigOptions(antialias=True, background="#121821", foreground="#d8dee9")
-        self.plot_widget = pg.GraphicsLayoutWidget()
-        self.plot_widget.setObjectName("plotWidget")
+        header_layout.addWidget(
+            subtitle
+        )
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(10)
-        layout.addWidget(header)
-        layout.addWidget(self.plot_widget, 1)
+
+
+        # =================================================
+        # Toolbar
+        # =================================================
+
+        toolbar = QFrame()
+
+        toolbar_layout = QHBoxLayout(
+            toolbar
+        )
+
+
+        # ---- Zoom ----
+
+        toolbar_layout.addWidget(
+            QLabel("Zoom:")
+        )
+
+
+        self.zoom_start = QDoubleSpinBox()
+
+        self.zoom_start.setRange(
+            0,
+            999999
+        )
+
+        self.zoom_start.setSuffix(
+            " s"
+        )
+
+
+        self.zoom_end = QDoubleSpinBox()
+
+        self.zoom_end.setRange(
+            0,
+            999999
+        )
+
+        self.zoom_end.setSuffix(
+            " s"
+        )
+
+
+        self.zoom_button = QPushButton(
+            "Apply"
+        )
+
+
+        self.zoom_button.clicked.connect(
+            self.zoom_interval
+        )
+
+
+        toolbar_layout.addWidget(
+            self.zoom_start
+        )
+
+        toolbar_layout.addWidget(
+            self.zoom_end
+        )
+
+        toolbar_layout.addWidget(
+            self.zoom_button
+        )
+
+
+
+        # ---- Pan ----
+
+        toolbar_layout.addWidget(
+            QLabel("Pan:")
+        )
+
+
+        self.pan_left = QPushButton(
+            "◀"
+        )
+
+        self.pan_right = QPushButton(
+            "▶"
+        )
+
+
+        self.pan_left.clicked.connect(
+            lambda: self.pan("left")
+        )
+
+        self.pan_right.clicked.connect(
+            lambda: self.pan("right")
+        )
+
+
+        toolbar_layout.addWidget(
+            self.pan_left
+        )
+
+        toolbar_layout.addWidget(
+            self.pan_right
+        )
+
+
+
+        # ---- Event filter ----
+
+        toolbar_layout.addWidget(
+            QLabel("Events:")
+        )
+
+
+        self.event_filter = QComboBox()
+
+
+        self.event_filter.addItems(
+            [
+                "All Events",
+                "CAN Frames",
+                "LIN Frames",
+                "Errors",
+                "Signal Changes"
+            ]
+        )
+
+
+        self.event_filter.currentTextChanged.connect(
+            self.filter_events
+        )
+
+
+        toolbar_layout.addWidget(
+            self.event_filter
+        )
+
+
+
+        # =================================================
+        # Plot Widget
+        # =================================================
+
+        self.plot_widget = (
+            pg.GraphicsLayoutWidget()
+        )
+
+
+        self.plot_widget.setObjectName(
+            "plotWidget"
+        )
+
+
+
+        layout = QVBoxLayout(
+            self
+        )
+
+
+        layout.setContentsMargins(
+            12,
+            12,
+            12,
+            12
+        )
+
+
+        layout.setSpacing(
+            10
+        )
+
+
+        layout.addWidget(
+            header
+        )
+
+        layout.addWidget(
+            toolbar
+        )
+
+        layout.addWidget(
+            self.plot_widget,
+            1
+        )
+
+
+
+        # Storage
 
         self.charts = {}
-        self.curves = {}
-        self._setup_multi_channel_slots()
 
-    def _setup_multi_channel_slots(self):
-        channels = [
-            ("VehicleSpeed", "Vehicle Speed"),
-            ("EngineSpeed", "Engine Speed"),
-            ("BrakePressure", "Brake Pressure"),
+        self.curves = {}
+
+
+        self.cursor1 = None
+
+        self.cursor2 = None
+
+
+
+    # =================================================
+    # Plot Creation
+    # =================================================
+
+    def add_signal_plot(
+            self,
+            signal_name,
+            unit=""
+    ):
+
+
+        if signal_name in self.charts:
+            return
+
+
+
+        plot = self.plot_widget.addPlot(
+            title=signal_name
+        )
+
+
+        plot.showGrid(
+            x=True,
+            y=True,
+            alpha=0.25
+        )
+
+
+        plot.setLabel(
+            "bottom",
+            "Time",
+            units="s"
+        )
+
+
+        plot.setLabel(
+            "left",
+            unit
+        )
+
+
+
+        curve = plot.plot(
+            pen=pg.mkPen(
+                width=2
+            )
+        )
+
+
+        self.charts[signal_name] = plot
+
+        self.curves[signal_name] = curve
+
+
+
+        if len(self.charts) > 1:
+
+            self.plot_widget.nextRow()
+
+
+
+        self._link_x_axes()
+
+
+
+    # =================================================
+    # Plot Signal
+    # =================================================
+
+    def plot_signal(
+            self,
+            signal_series
+    ):
+
+
+        self.add_signal_plot(
+            signal_series.signal_name,
+            signal_series.unit
+        )
+
+
+        x = [
+            sample.timestamp
+            for sample in signal_series.samples
         ]
 
-        for idx, (key, label) in enumerate(channels):
-            plot = self.plot_widget.addPlot(title=label)
-            plot.showGrid(x=True, y=True, alpha=0.25)
-            plot.setMenuEnabled(True)
-            plot.setLabel("bottom", "Time", units="s")
-            plot.setLabel("left", label)
-            plot.getAxis("left").setPen(pg.mkPen("#536072"))
-            plot.getAxis("bottom").setPen(pg.mkPen("#536072"))
-            plot.getAxis("left").setTextPen(pg.mkPen("#b9c2d0"))
-            plot.getAxis("bottom").setTextPen(pg.mkPen("#b9c2d0"))
 
-            self.curves[key] = plot.plot(pen=pg.mkPen(color="#4cc9f0", width=2.0))
-            self.charts[key] = plot
-            if idx < len(channels) - 1:
-                self.plot_widget.nextRow()
+        y = [
+            sample.physical_value
+            for sample in signal_series.samples
+        ]
 
-        # Hard link timeline axes together so scrolling zooms/pans all telemetry simultaneously
-        self.charts["EngineSpeed"].setXLink(self.charts["VehicleSpeed"])
-        self.charts["BrakePressure"].setXLink(self.charts["VehicleSpeed"])
 
-        # Migrated line style to PyQt6 Qt.PenStyle.DashLine structure
-        self.cursor1 = pg.InfiniteLine(angle=90, movable=True, pen=pg.mkPen("#ff5c7a", width=1.5, style=Qt.PenStyle.DashLine))
-        self.cursor2 = pg.InfiniteLine(angle=90, movable=True, pen=pg.mkPen("#8bd450", width=1.5, style=Qt.PenStyle.DashLine))
 
-        self.charts["VehicleSpeed"].addItem(self.cursor1)
-        self.charts["VehicleSpeed"].addItem(self.cursor2)
-        self.cursor1.setPos(2.0)
-        self.cursor2.setPos(6.0)
+        curve = self.curves[
+            signal_series.signal_name
+        ]
 
-        self.cursor1.sigDragged.connect(self._recalculate_time_deltas)
-        self.cursor2.sigDragged.connect(self._recalculate_time_deltas)
 
-    def update_plot_stream(self, name: str, time_data: list, val_data: list, signal_label=None, auto_scale=True):
-        """Streams multi-channel lists or arrays out directly to target sub-plots."""
-        if name in self.curves:
-            self.curves[name].setData(time_data, val_data)
-            if signal_label:
-                self.charts[name].setTitle(f"{name} - {signal_label}")
-            if auto_scale:
-                self.charts[name].enableAutoRange(axis="y", enable=True)
 
-    def center_signal_view(self, name: str, time_target: float, window_range=10.0):
-        """Forces the viewing scope window container box to jump to an explicit stamp context."""
-        if name in self.charts:
-            self.charts[name].setXRange(time_target - (window_range / 2), time_target + (window_range / 2))
+        curve.setData(
+            x,
+            y,
+            symbol="o",
+            symbolSize=6
+        )
+
+
+
+        self.plot_data[curve] = (
+            signal_series.samples
+        )
+
+
+
+        # Prevent duplicate connection
+
+        try:
+
+            curve.sigPointsClicked.disconnect(
+                self._point_clicked
+            )
+
+        except TypeError:
+
+            pass
+
+
+
+        curve.sigPointsClicked.connect(
+            self._point_clicked
+        )
+
+
+
+        self._create_cursors()
+
+
+
+    # =================================================
+    # Zoom
+    # =================================================
+
+    def zoom_interval(self):
+
+        start = self.zoom_start.value()
+
+        end = self.zoom_end.value()
+
+
+        if end <= start:
+            return
+
+
+
+        for plot in self.charts.values():
+
+            plot.setXRange(
+                start,
+                end
+            )
+
+
+
+    # =================================================
+    # Pan
+    # =================================================
+
+    def pan(
+            self,
+            direction
+    ):
+
+
+        if not self.charts:
+            return
+
+
+
+        master = list(
+            self.charts.values()
+        )[0]
+
+
+        current = (
+            master.viewRange()[0]
+        )
+
+
+        shift = (
+            current[1] -
+            current[0]
+        ) * 0.2
+
+
+
+        if direction == "left":
+
+            minimum = current[0] - shift
+
+            maximum = current[1] - shift
+
+
+        else:
+
+            minimum = current[0] + shift
+
+            maximum = current[1] + shift
+
+
+
+        for plot in self.charts.values():
+
+            plot.setXRange(
+                minimum,
+                maximum
+            )
+
+
+
+    # =================================================
+    # Communication Events
+    # =================================================
+
+    def add_event_marker(
+            self,
+            timestamp,
+            event_type
+    ):
+
+
+        self.communication_events.append(
+            (
+                timestamp,
+                event_type
+            )
+        )
+
+
+        for plot in self.charts.values():
+
+            marker = pg.InfiniteLine(
+                pos=timestamp,
+                angle=90,
+                pen=pg.mkPen(
+                    width=1
+                )
+            )
+
+            plot.addItem(
+                marker
+            )
+
+
+
+    def filter_events(
+            self,
+            event_type
+    ):
+
+        # Future:
+        # hide/show CAN/LIN/error markers
+
+        pass
+
+
+
+    # =================================================
+    # Link Plots
+    # =================================================
+
+    def _link_x_axes(self):
+
+        plots = list(
+            self.charts.values()
+        )
+
+
+        if len(plots) <= 1:
+            return
+
+
+
+        master = plots[0]
+
+
+        for plot in plots[1:]:
+
+            plot.setXLink(
+                master
+            )
+
+
+
+    # =================================================
+    # Cursor Measurement
+    # =================================================
+
+    def _create_cursors(self):
+
+        if self.cursor1 is not None:
+            return
+
+
+        if not self.charts:
+            return
+
+
+
+        master = list(
+            self.charts.values()
+        )[0]
+
+
+
+        self.cursor1 = pg.InfiniteLine(
+            angle=90,
+            movable=True,
+            pen=pg.mkPen(
+                "#ff5c7a",
+                width=1.5,
+                style=Qt.PenStyle.DashLine
+            )
+        )
+
+
+        self.cursor2 = pg.InfiniteLine(
+            angle=90,
+            movable=True,
+            pen=pg.mkPen(
+                "#8bd450",
+                width=1.5,
+                style=Qt.PenStyle.DashLine
+            )
+        )
+
+
+
+        master.addItem(
+            self.cursor1
+        )
+
+        master.addItem(
+            self.cursor2
+        )
+
+
+        self.cursor1.setPos(
+            2
+        )
+
+        self.cursor2.setPos(
+            6
+        )
+
+
+
+        self.cursor1.sigDragged.connect(
+            self._recalculate_time_deltas
+        )
+
+
+        self.cursor2.sigDragged.connect(
+            self._recalculate_time_deltas
+        )
+
+
 
     def _recalculate_time_deltas(self):
-        """Calculates cursor bounds and broadcasts coordinates to the main layout pipeline."""
+
+        if (
+            self.cursor1 is None
+            or self.cursor2 is None
+        ):
+            return
+
+
+
         p1 = self.cursor1.getXPos()
+
         p2 = self.cursor2.getXPos()
-        self.cursor_delta_changed.emit(p1, p2, abs(p2 - p1))
+
+
+
+        self.cursor_delta_changed.emit(
+            p1,
+            p2,
+            abs(
+                p2 - p1
+            )
+        )
+
+
+
+    # =================================================
+    # Point Selection
+    # =================================================
+
+    def _point_clicked(
+            self,
+            curve,
+            points
+    ):
+
+
+        if not points:²
+            return
+
+
+
+        point = points[0]
+
+
+        index = point.index()
+
+
+
+        sample = (
+            self.plot_data[curve][index]
+        )
+
+
+        self.point_selected.emit(
+            sample
+        )
