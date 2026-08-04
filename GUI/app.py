@@ -1,15 +1,14 @@
-import math
-import os
 import sys
 from pathlib import Path
+from PyQt6.QtCore import QTimer
 
 from Importation.data_importer import DataImporter
 from Importation.validation import ImporterValidator
 from Importation.database_builder import DatabaseBuilder
 from Importation.communication_models import CommunicationDatabase
 from Decoding.decoder_engine import DecoderEngine
-
 from Traces.traces_import import TraceImporter
+from GUI.ui.loading_page import LoadingPage
 
 from PyQt6.QtWidgets import QMessageBox
 from PyQt6.QtCore import Qt
@@ -33,20 +32,30 @@ class SignalAnalyzerWindow(QMainWindow):
         self.setWindowTitle("Automotive Signal Analyzer")
         self.resize(1600, 1000)
 
-        # 1. Initialize the Central Multi-Page Stack Manager
         self.central_stack = QStackedWidget()
         self.setCentralWidget(self.central_stack)
 
-        # 2. Build out the Pages
+        # Loading page
+        self._build_loading_page()
+
+        # Application pages
         self._setup_menu_bar()
         self._setup_top_ingestion_ribbon()
         self._build_welcome_page()
         self._build_main_workspace()
 
-        # 3. Show Welcome Page initially
+        # Show Loading Page initially
         self.central_stack.setCurrentIndex(0)
         self.can_toolbar.setVisible(False)
         self.lin_toolbar.setVisible(False)
+
+    def _build_loading_page(self):
+
+        self.loading_page = LoadingPage()
+
+        self.central_stack.addWidget(
+            self.loading_page
+        )
 
     def _setup_menu_bar(self):
         """Creates the native system main window menu bar."""
@@ -305,15 +314,22 @@ class SignalAnalyzerWindow(QMainWindow):
 
     # --- Page Flipping View Control Operations ---
     def _show_welcome_page(self):
-        self.central_stack.setCurrentIndex(0)
+        # Show Loading Page initially
+        self.central_stack.setCurrentIndex(1)
         self.can_toolbar.setVisible(False)
         self.lin_toolbar.setVisible(False)
 
     def _show_main_workspace(self):
-        self.central_stack.setCurrentIndex(1)
+        self.central_stack.setCurrentIndex(2)
         self.can_toolbar.setVisible(True)
         self.lin_toolbar.setVisible(True)
 
+    def finish_loading(self):
+
+        self.central_stack.setCurrentIndex(1)
+
+        self.can_toolbar.setVisible(False)
+        self.lin_toolbar.setVisible(False)
     def _exec_file_import_dialog(self, protocol_type, file_filter):
         path, _ = QFileDialog.getOpenFileName(
             self,
@@ -491,8 +507,43 @@ def run_app():
     database = CommunicationDatabase()
     window = SignalAnalyzerWindow(database)
     window.show()
+    window.loading_page.set_status(
+        "Initializing application..."
+    )
 
-    return qt_app.exec()
+    QTimer.singleShot(
+        1000,
+        lambda: window.loading_page.set_status(
+            "Loading user interface..."
+        )
+    )
+
+    QTimer.singleShot(
+        2000,
+        lambda: window.loading_page.set_status(
+            "Loading communication modules..."
+        )
+    )
+
+    QTimer.singleShot(
+        3000,
+        lambda: window.loading_page.set_status(
+            "Preparing workspace..."
+        )
+    )
+
+    QTimer.singleShot(
+        4500,
+        lambda: window.loading_page.set_status(
+            "Ready!"
+        )
+    )
+
+    QTimer.singleShot(
+        5000,
+        window.finish_loading
+    )
+    sys.exit(qt_app.exec())
 
 
 if __name__ == "__main__":

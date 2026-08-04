@@ -1,5 +1,5 @@
 import pyqtgraph as pg
-
+from PyQt6.QtWidgets import QTabWidget
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
     QFrame,
@@ -224,16 +224,23 @@ class WorkspacePanel(QWidget):
         # Plot Widget
         # =================================================
 
-        self.plot_widget = (
-            pg.GraphicsLayoutWidget()
-        )
+        # =================================================
+        # Visualization Tabs
+        # =================================================
 
+        self.visualization_tabs = QTabWidget()
+
+        # Existing signal plots
+        self.plot_widget = pg.GraphicsLayoutWidget()
 
         self.plot_widget.setObjectName(
             "plotWidget"
         )
-
-
+        # Add tabs
+        self.visualization_tabs.addTab(
+            self.plot_widget,
+            "Signal Analysis"
+        )
 
         layout = QVBoxLayout(
             self
@@ -262,7 +269,7 @@ class WorkspacePanel(QWidget):
         )
 
         layout.addWidget(
-            self.plot_widget,
+            self.visualization_tabs,
             1
         )
 
@@ -678,7 +685,6 @@ class WorkspacePanel(QWidget):
     # =================================================
     # Point Selection
     # =================================================
-
     def _point_clicked(
             self,
             curve,
@@ -686,7 +692,7 @@ class WorkspacePanel(QWidget):
     ):
 
 
-        if not points:²
+        if not points:
             return
 
 
