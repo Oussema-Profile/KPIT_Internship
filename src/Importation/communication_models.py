@@ -82,15 +82,15 @@ class Schema:
 
     CAN = [
         "Frame_Name",
-        "Frame_ID",
+        "CAN_ID",
         "Signal_Name",
         "Start_Bit",
         "Signal_Length",
         "Endianness",
-        "Signedness",
-        "Scaling_Factor",   
+        "Scaling_Factor",
         "Offset",
         "Unit",
+        "Description",
     ]
 
     LIN = [
@@ -103,6 +103,7 @@ class Schema:
         "Offset",
         "Unit",
     ]
+
 
 
 # ==============================================================

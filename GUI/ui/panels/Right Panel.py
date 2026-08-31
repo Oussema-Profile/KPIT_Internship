@@ -88,7 +88,7 @@ class RightPanel(QWidget):
             """
             font-weight:700;
             font-size:11pt;
-            color:#f3f6fb;
+            color:#E8EDF4;
             """
         )
 

@@ -9,6 +9,9 @@ from PyQt6.QtWidgets import (
     QVBoxLayout,
     QWidget,
     QComboBox,
+    QCheckBox,
+    QPushButton,
+    QScrollArea,
 )
 
 
@@ -71,7 +74,11 @@ class LeftPanel(QWidget):
         layout.addLayout(header)
         layout.addLayout(filter_bar)
         layout.addWidget(self.tree, 1)
+        layout.addWidget(self._build_active_section())
         layout.addWidget(footer)
+
+        self._workspace = None  # Will be set by connect_workspace()
+        self._active_rows: dict = {}  # signal_name -> {row, checkbox}
 
         self._init_base_categories()
         self.populate_tree()
@@ -79,7 +86,170 @@ class LeftPanel(QWidget):
     def _count_signals(self, frames):
         return sum(len(frame.signals) for frame in frames)
 
-    def _is_decoded(self, signal):
+    # ------------------------------------------------------------------
+    # Active Signals Section
+    # ------------------------------------------------------------------
+
+    def _build_active_section(self) -> QFrame:
+        """Builds the collapsible 'Active Signals' panel beneath the tree."""
+        section = QFrame()
+        section.setObjectName("panelFooter")
+        outer = QVBoxLayout(section)
+        outer.setContentsMargins(0, 6, 0, 0)
+        outer.setSpacing(4)
+
+        # Section header with toggle
+        hdr = QHBoxLayout()
+        hdr.setContentsMargins(4, 0, 4, 0)
+
+        self._active_title = QLabel("▼ Active Signals")
+        self._active_title.setObjectName("panelSubtitle")
+        self._active_title.setStyleSheet(
+            "font-size:8pt; font-weight:700; color:#76D435; "
+            "background:transparent; letter-spacing:1px;"
+        )
+
+        self._active_count_lbl = QLabel("0 plotted")
+        self._active_count_lbl.setObjectName("panelSubtitle")
+        self._active_count_lbl.setStyleSheet(
+            "font-size:8pt; color:#4E5D72; background:transparent;"
+        )
+
+        hdr.addWidget(self._active_title)
+        hdr.addStretch(1)
+        hdr.addWidget(self._active_count_lbl)
+        outer.addLayout(hdr)
+
+        # Separator
+        sep = QFrame()
+        sep.setFrameShape(QFrame.Shape.HLine)
+        sep.setStyleSheet("color:#1E2A38;")
+        outer.addWidget(sep)
+
+        # Scrollable list of active signal rows
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setFixedHeight(140)
+        scroll.setStyleSheet("background:transparent;")
+
+        self._active_content = QWidget()
+        self._active_content.setStyleSheet("background:transparent;")
+        self._active_layout = QVBoxLayout(self._active_content)
+        self._active_layout.setContentsMargins(0, 0, 0, 0)
+        self._active_layout.setSpacing(3)
+        self._active_layout.addStretch()
+
+        scroll.setWidget(self._active_content)
+        outer.addWidget(scroll)
+
+        self._active_scroll = scroll
+        return section
+
+    def connect_workspace(self, workspace_panel):
+        """
+        Wire this panel to a WorkspacePanel.
+        Call this after both panels are constructed (from app.py).
+        """
+        self._workspace = workspace_panel
+        workspace_panel.signal_plot_added.connect(self._add_active_row)
+        workspace_panel.signal_plot_removed.connect(self._remove_active_row)
+
+    def _add_active_row(self, signal_name: str, color: str):
+        """Insert an active-signal row (called when workspace plots a signal)."""
+        if signal_name in self._active_rows:
+            return  # Already present
+
+        row = QFrame()
+        row.setStyleSheet(
+            "QFrame { background:#0F1419; border:1px solid #1E2A38; border-radius:4px; }"
+        )
+
+        rl = QHBoxLayout(row)
+        rl.setContentsMargins(6, 4, 4, 4)
+        rl.setSpacing(4)
+
+        # Color indicator
+        dot = QLabel("●")
+        dot.setFixedWidth(14)
+        dot.setStyleSheet(
+            f"color:{color}; font-size:10pt; background:transparent; border:none;"
+        )
+
+        # Visibility checkbox
+        chk = QCheckBox(signal_name)
+        chk.setChecked(True)
+        chk.setStyleSheet(
+            "QCheckBox { font-size:8pt; color:#C8D1DC; background:transparent; border:none; }"
+            "QCheckBox::indicator { width:13px; height:13px; }"
+        )
+        chk.setToolTip(f"Show / Hide {signal_name}")
+        chk.toggled.connect(
+            lambda checked, n=signal_name: (
+                self._workspace.set_signal_visible(n, checked)
+                if self._workspace else None
+            )
+        )
+
+        # Focus (auto-scale Y) button
+        focus_btn = QPushButton("⊙")
+        focus_btn.setFixedSize(20, 20)
+        focus_btn.setToolTip(f"Auto-scale Y axis for {signal_name}")
+        focus_btn.setStyleSheet(
+            "QPushButton { background:#151C24; border:1px solid #2A3A4E; "
+            "border-radius:3px; color:#76D435; font-size:9pt; padding:0; }"
+            "QPushButton:hover { border-color:#76D435; background:#1A3020; }"
+        )
+        focus_btn.clicked.connect(
+            lambda _, n=signal_name: (
+                self._workspace.focus_signal(n) if self._workspace else None
+            )
+        )
+
+        # Remove button
+        rm_btn = QPushButton("✕")
+        rm_btn.setFixedSize(20, 20)
+        rm_btn.setToolTip(f"Remove {signal_name} from workspace")
+        rm_btn.setStyleSheet(
+            "QPushButton { background:#151C24; border:1px solid #2A3A4E; "
+            "border-radius:3px; color:#FF4D6A; font-size:8pt; padding:0; }"
+            "QPushButton:hover { border-color:#FF4D6A; background:#2A1020; }"
+        )
+        rm_btn.clicked.connect(
+            lambda _, n=signal_name: (
+                self._workspace.remove_signal(n) if self._workspace else None
+            )
+        )
+
+        rl.addWidget(dot)
+        rl.addWidget(chk, stretch=1)
+        rl.addWidget(focus_btn)
+        rl.addWidget(rm_btn)
+
+        # Insert before the trailing stretch
+        insert_idx = self._active_layout.count() - 1
+        self._active_layout.insertWidget(insert_idx, row)
+
+        self._active_rows[signal_name] = {"row": row, "checkbox": chk}
+        self._update_active_count()
+
+    def _remove_active_row(self, signal_name: str):
+        """Remove an active-signal row (called when workspace removes a signal)."""
+        entry = self._active_rows.pop(signal_name, None)
+        if entry is None:
+            return
+        widget = entry["row"]
+        self._active_layout.removeWidget(widget)
+        widget.setParent(None)
+        widget.deleteLater()
+        self._update_active_count()
+
+    def _update_active_count(self):
+        count = len(self._active_rows)
+        self._active_count_lbl.setText(f"{count} plotted")
+
+    def _is_decoded(self, signal, frame=None):
         """
         Returns True if the signal exists
         in the decoded database.
@@ -88,9 +258,14 @@ class LeftPanel(QWidget):
         if self.decoded_database is None:
             return False
 
-        return (
-                signal.signal_name
-                in self.decoded_database.signal_series
+        if frame is not None:
+            frame_id = getattr(frame, 'can_id', getattr(frame, 'lin_id', None))
+            if frame_id is not None and f"{frame_id}.{signal.signal_name}" in self.decoded_database.signal_series:
+                return True
+
+        return any(
+            k.endswith(f".{signal.signal_name}")
+            for k in self.decoded_database.signal_series.keys()
         )
 
     def _build_footer(self):
@@ -136,7 +311,7 @@ class LeftPanel(QWidget):
             frame_item.setData(0, Qt.ItemDataRole.UserRole, ("frame", frame, "CAN"))
 
             for signal in frame.signals:
-                decoded = self._is_decoded(signal)
+                decoded = self._is_decoded(signal, frame)
 
                 icon = "🟢" if decoded else "⚪"
 
@@ -163,7 +338,7 @@ class LeftPanel(QWidget):
             frame_item.setData(0, Qt.ItemDataRole.UserRole, ("frame", frame, "LIN"))
 
             for signal in frame.signals:
-                decoded = self._is_decoded(signal)
+                decoded = self._is_decoded(signal, frame)
 
                 icon = "🟢" if decoded else "⚪"
 
@@ -290,10 +465,10 @@ class LeftPanel(QWidget):
 
         self.can_status.setProperty("status", "normal" if has_can else "inactive")
         self.can_status.setStyleSheet(
-            f"color: {'#8bd450' if has_can else '#8e9bad'}; font-size: 9pt; font-weight: 600;"
+            f"color: {'#76D435' if has_can else '#4E5D72'}; font-size: 9pt; font-weight: 600;"
         )
 
         self.lin_status.setProperty("status", "normal" if has_lin else "inactive")
         self.lin_status.setStyleSheet(
-            f"color: {'#8bd450' if has_lin else '#8e9bad'}; font-size: 9pt; font-weight: 600;"
+            f"color: {'#76D435' if has_lin else '#4E5D72'}; font-size: 9pt; font-weight: 600;"
         )

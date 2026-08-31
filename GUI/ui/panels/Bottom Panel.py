@@ -6,16 +6,17 @@ class BottomPanel(QWidget):
     def __init__(self):
         super().__init__()
         self.setObjectName("bottomPanel")
+        self.setFixedHeight(60)
 
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(16, 10, 16, 10)
-        layout.setSpacing(16)
+        layout.setContentsMargins(12, 6, 12, 6)
+        layout.setSpacing(12)
 
         # Build individual metric and configuration readouts
         self.status_card = self._create_status_card()
-        self.c1_card = self._create_metric_card("Cursor 1", "--", "#ff5c7a")
-        self.c2_card = self._create_metric_card("Cursor 2", "--", "#8bd450")
-        self.delta_card = self._create_metric_card("Δ Delta", "--", "#4cc9f0")
+        self.c1_card = self._create_metric_card("Cursor 1", "--", "#FF4D6A")
+        self.c2_card = self._create_metric_card("Cursor 2", "--", "#76D435")
+        self.delta_card = self._create_metric_card("Δ Delta", "--", "#3ECFCF")
 
         layout.addWidget(self.status_card, 2)
         layout.addWidget(self.c1_card)
@@ -26,17 +27,17 @@ class BottomPanel(QWidget):
         """Creates the main status card with icon and message."""
         card = QFrame()
         card.setObjectName("metricCard")
-        card.setMinimumHeight(48)
+        card.setFixedHeight(44)
 
         layout = QHBoxLayout(card)
-        layout.setContentsMargins(14, 8, 14, 8)
+        layout.setContentsMargins(12, 4, 12, 4)
         layout.setSpacing(10)
 
         self.status_icon = QLabel("●")
-        self.status_icon.setStyleSheet("color: #8bd450; font-size: 10pt;")
+        self.status_icon.setStyleSheet("color: #76D435; font-size: 10pt;")
 
         self.status_text = QLabel("Ready")
-        self.status_text.setStyleSheet("font-weight: 600; color: #f1f5f9;")
+        self.status_text.setStyleSheet("font-weight: 600; color: #E8EDF4;")
 
         self.status_detail = QLabel("")
         self.status_detail.setObjectName("panelSubtitle")
@@ -52,11 +53,11 @@ class BottomPanel(QWidget):
         """Creates a compact metric card with colored accent."""
         card = QFrame()
         card.setObjectName("metricCard")
-        card.setMinimumHeight(48)
-        card.setMinimumWidth(160)
+        card.setFixedHeight(44)
+        card.setMinimumWidth(150)
 
         layout = QHBoxLayout(card)
-        layout.setContentsMargins(14, 8, 14, 8)
+        layout.setContentsMargins(12, 4, 12, 4)
         layout.setSpacing(8)
 
         # Colored indicator dot
@@ -83,12 +84,12 @@ class BottomPanel(QWidget):
         self.status_text.setText("Ready" if status == "normal" else status.capitalize())
 
         color_map = {
-            "normal": "#8bd450",
-            "warning": "#f0c94c",
-            "error": "#ff5c7a",
-            "busy": "#4cc9f0"
+            "normal": "#76D435",
+            "warning": "#F0B429",
+            "error": "#FF4D6A",
+            "busy": "#3ECFCF"
         }
-        self.status_icon.setStyleSheet(f"color: {color_map.get(status, '#8bd450')}; font-size: 10pt;")
+        self.status_icon.setStyleSheet(f"color: {color_map.get(status, '#76D435')}; font-size: 10pt;")
 
     def set_measured_deltas(self, c1: float, c2: float, delta: float):
         """
