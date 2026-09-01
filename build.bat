@@ -26,6 +26,7 @@ echo.
 echo [2/3] Building Release (ONEDIR Windowed)...
 %PYTHON_EXE% -m PyInstaller --noconfirm --clean --onedir --windowed ^
     --name "AutoTrace Analyzer" ^
+    --icon "GUI/assets/app_icon.ico" ^
     --add-data "GUI;GUI" ^
     --add-data "src;src" ^
     --collect-all can ^
@@ -45,6 +46,7 @@ echo.
 echo [3/3] Building Debug (ONEDIR Console)...
 %PYTHON_EXE% -m PyInstaller --noconfirm --clean --onedir --console ^
     --name "AutoTrace Analyzer Debug" ^
+    --icon "GUI/assets/app_icon.ico" ^
     --add-data "GUI;GUI" ^
     --add-data "src;src" ^
     --collect-all can ^

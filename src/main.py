@@ -16,6 +16,12 @@ for path in (PROJECT_ROOT, SRC_ROOT):
 from GUI.app import run_app
 
 if __name__ == "__main__":
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("kpit.autotrace_analyzer.app.1.0")
+        except Exception:
+            pass
     raise SystemExit(run_app())
 
 

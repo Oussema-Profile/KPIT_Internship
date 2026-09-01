@@ -1,0 +1,22 @@
+{
+    "8989a06b-3e4d-4a57-8571-feeadf21d74a": {
+        "project_id": "8989a06b-3e4d-4a57-8571-feeadf21d74a",
+        "project_name": "test_db",
+        "creation_date": 1787839911.4541047,
+        "last_opened_date": 1787839911.5390725,
+        "database_info": {
+            "original_name": "test_db.dbc",
+            "original_path": "G:\\PycharmProjects\\KPIT_Internship\\test_db.dbc",
+            "cached_path": "G:\\PycharmProjects\\KPIT_Internship\\data\\cache\\databases\\9_test_db.dbc",
+            "protocol": "CAN",
+            "imported_at": 1787839911.4678006
+        },
+        "trace_info": {
+            "original_name": "test_trace.blf",
+            "original_path": "G:\\PycharmProjects\\KPIT_Internship\\test_trace.blf",
+            "cached_path": "G:\\PycharmProjects\\KPIT_Internship\\data\\cache\\traces\\9_test_trace.blf",
+            "protocol": ".blf",
+            "imported_at": 1787839911.5390725
+        }
+    }
+}

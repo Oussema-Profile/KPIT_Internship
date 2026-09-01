@@ -32,6 +32,10 @@ class SignalAnalyzerWindow(QMainWindow):
         self.decoded_database = None
         self.project_manager = ProjectManager()
         self.setWindowTitle("Automotive Signal Analyzer")
+        icon_path = resource_path("GUI/assets/app_icon.ico")
+        if icon_path.exists():
+            from PyQt6.QtGui import QIcon
+            self.setWindowIcon(QIcon(str(icon_path)))
         self.resize(1600, 1000)
 
         self.central_stack = QStackedWidget()

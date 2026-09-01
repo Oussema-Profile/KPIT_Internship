@@ -19,6 +19,7 @@ if (Test-Path "dist") { Remove-Item -Recurse -Force "dist" }
 Write-Host "`n[2/3] Building Release Executable (--onedir --windowed)..." -ForegroundColor Green
 & $PythonExe -m PyInstaller --noconfirm --clean --onedir --windowed `
     --name "AutoTrace Analyzer" `
+    --icon "GUI/assets/app_icon.ico" `
     --add-data "GUI;GUI" `
     --add-data "src;src" `
     --collect-all can `
@@ -37,6 +38,7 @@ if ($LASTEXITCODE -ne 0) {
 Write-Host "`n[3/3] Building Debug Executable (--onedir --console)..." -ForegroundColor Green
 & $PythonExe -m PyInstaller --noconfirm --clean --onedir --console `
     --name "AutoTrace Analyzer Debug" `
+    --icon "GUI/assets/app_icon.ico" `
     --add-data "GUI;GUI" `
     --add-data "src;src" `
     --collect-all can `
