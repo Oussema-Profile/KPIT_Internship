@@ -19,9 +19,7 @@ from PyQt6.QtGui import QAction
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QSplitter, QVBoxLayout, QWidget,
     QToolBar, QFileDialog, QStackedWidget, QLabel, QPushButton, QHBoxLayout,
-    QFrame, QProgressBar
-)
-
+    QFrame, QProgressBar)
 from GUI.ui import BottomPanel, LeftPanel, RightPanel, WorkspacePanel, WorkspaceRibbon
 
 
@@ -140,7 +138,7 @@ class SignalAnalyzerWindow(QMainWindow):
         btn_load_can.clicked.connect(
             lambda: self._exec_file_import_dialog(
                 "CAN",
-                "CAN Databases (*.dbc *.xlsx *.csv)"
+                "CAN Databases (*.dbc *.xlsx *.xls *.csv)"
             )
         )
 
@@ -306,7 +304,7 @@ class SignalAnalyzerWindow(QMainWindow):
             lambda: self._exec_file_import_dialog("CAN", "DBC Database (*.dbc)")
         )
         self.ribbon.load_excel_requested.connect(
-            lambda: self._exec_file_import_dialog("Auto", "Excel Files (*.xlsx)")
+            lambda: self._exec_file_import_dialog("Auto", "Excel Files (*.xlsx *.xls)")
         )
         self.ribbon.load_blf_requested.connect(
             lambda: self._exec_file_import_dialog("CAN/LIN", "BLF Trace (*.blf)")

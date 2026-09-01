@@ -1,0 +1,17 @@
+VERSION ""
+
+NS_ :
+
+BS_:
+
+BU_: BCM DoorECU
+
+BO_ 256 VehicleSpeed: 8 BCM
+ SG_ VehicleSpeed : 0|16@1+ (0.01,0) [0|250] "km/h" DoorECU
+ SG_ AliveCounter : 16|8@1+ (1,0) [0|255] "" DoorECU
+
+BO_ 512 DoorStatus: 8 DoorECU
+ SG_ DriverDoor : 0|1@1+ (1,0) [0|1] "" BCM
+ SG_ PassengerDoor : 1|1@1+ (1,0) [0|1] "" BCM
+ SG_ Trunk : 2|1@1+ (1,0) [0|1] "" BCM
+ SG_ Counter : 8|8@1+ (1,0) [0|255] "" BCM
