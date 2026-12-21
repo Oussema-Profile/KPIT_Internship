@@ -1,13 +1,8 @@
 cantools
-matplotlib
+numpy
 openpyxl
 pandas
-PyQt5
-pyqtgraph
-
-python-qt5
-numpy
-python-can
 PyQt6
-PyQt6-WebEngine
+pyqtgraph
+python-can
 xlrd

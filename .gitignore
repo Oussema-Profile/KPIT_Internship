@@ -1,31 +1,23 @@
 # Build artifacts
 build/
 dist/
-*.spec
 
-# JSON files (project/cache/generated)
-*.json
-
-# Python cache/bytecode
+# Python cache
 __pycache__/
 *.py[cod]
-*$py.class
+.pytest_cache/
 
 # Virtual environments
 .venv/
 venv/
 env/
-ENV/
 
-# Packaging/runtime artifacts
-*.egg-info/
-.eggs/
-pip-wheel-metadata/
+# Runtime cache and project data
+data/cache/
+src/data/
 
-# IDE/editor
+# IDE and OS files
 .idea/
 .vscode/
-
-# OS files
 .DS_Store
 Thumbs.db
