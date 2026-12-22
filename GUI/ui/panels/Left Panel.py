@@ -162,9 +162,7 @@ class LeftPanel(QWidget):
             return  # Already present
 
         row = QFrame()
-        row.setStyleSheet(
-            "QFrame { background:#0F1419; border:1px solid #1E2A38; border-radius:4px; }"
-        )
+        row.setObjectName("activeSignalRow")
 
         rl = QHBoxLayout(row)
         rl.setContentsMargins(6, 4, 4, 4)
@@ -179,11 +177,8 @@ class LeftPanel(QWidget):
 
         # Visibility checkbox
         chk = QCheckBox(signal_name)
+        chk.setObjectName("activeSignalCheckBox")
         chk.setChecked(True)
-        chk.setStyleSheet(
-            "QCheckBox { font-size:8pt; color:#C8D1DC; background:transparent; border:none; }"
-            "QCheckBox::indicator { width:13px; height:13px; }"
-        )
         chk.setToolTip(f"Show / Hide {signal_name}")
         chk.toggled.connect(
             lambda checked, n=signal_name: (

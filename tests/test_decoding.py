@@ -11,6 +11,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from Decoding.bit_operations import BitOperations
 from Decoding.decoder_engine import DecoderEngine
+from Decoding.value_converter import ValueConverter
 from Importation.data_importer import DataImporter
 from Importation.database_builder import DatabaseBuilder
 from Importation.validation import ImporterValidator
@@ -58,3 +59,23 @@ def test_sample_trace_matches_cantools():
             samples = decoded.signal_series[f"{message.frame_id}.{signal.name}"].samples
             expected = [message.decode(f.data, decode_choices=False)[signal.name] for f in frames]
             assert [s.physical_value for s in samples] == pytest.approx(expected)
+
+
+def test_door_signals_are_shown_as_open_closed():
+    fmt = ValueConverter.format_signal_value
+    assert fmt(0, signal_name="PassengerDoor", signal_length=1, short_format=True) == "Closed"
+    assert fmt(1, signal_name="DriverDoor", signal_length=1) == "1 (Open)"
+    assert fmt(140.92, unit="km/h", signal_length=16, short_format=True) == "140.92"
+
+
+@pytest.mark.parametrize("database, trace, frames", [
+    ("vehicle_mixed.dbc", "vehicle_mixed_trace.blf", 7),
+    ("vehicle_mixed.dbc", "vehicle_mixed_trace.ttl", 7),
+    ("CAN_Database.xlsx", "Excel_BLF.blf", 200),
+])
+def test_sample_pairs_decode(database, trace, frames):
+    imported = DataImporter().import_database(file_path=str(SAMPLES / database), protocol="CAN")["CAN"]
+    db = DatabaseBuilder().build_database(ImporterValidator().validate(imported))
+    decoded = DecoderEngine().decode(TraceImporter().import_trace(SAMPLES / trace), db)
+    assert len(db.can_frames) == frames
+    assert decoded.signal_series

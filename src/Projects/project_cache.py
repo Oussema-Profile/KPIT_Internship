@@ -84,3 +84,7 @@ class ProjectCache:
                 return None
         
         return str(dest_path.resolve())
+
+    def clear_all_projects(self):
+        """Removes every saved project entry (cached files are kept)."""
+        self._save_projects({})

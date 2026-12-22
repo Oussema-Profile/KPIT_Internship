@@ -30,6 +30,10 @@ class WorkspaceRibbon(QFrame):
     load_excel_requested = pyqtSignal()
     load_blf_requested = pyqtSignal()
     load_ttl_requested = pyqtSignal()
+    toggle_theme_requested = pyqtSignal()
+    toggle_grid_requested = pyqtSignal()
+    reset_zoom_requested = pyqtSignal()
+    export_plot_requested = pyqtSignal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -136,8 +140,8 @@ class WorkspaceRibbon(QFrame):
 
         # Create pages
         self.db_tab = self._create_databases_tab()
-
         self.traces_tab = self._create_traces_tab()
+        self.view_tab = self._create_view_tab()
 
         self.tab_widget.addTab(
             self.db_tab,
@@ -147,6 +151,11 @@ class WorkspaceRibbon(QFrame):
         self.tab_widget.addTab(
             self.traces_tab,
             "Traces"
+        )
+
+        self.tab_widget.addTab(
+            self.view_tab,
+            "View & Options"
         )
 
         # Connect tab click
@@ -290,6 +299,60 @@ class WorkspaceRibbon(QFrame):
         layout.addWidget(
             ttl_btn
         )
+
+        return widget
+
+    # =========================
+    # View & Options Tab
+    # =========================
+
+    def _create_view_tab(self):
+
+        widget = QWidget()
+
+        layout = QHBoxLayout(widget)
+
+        layout.setContentsMargins(
+            20,
+            10,
+            20,
+            10
+        )
+
+        layout.setSpacing(15)
+
+        layout.setAlignment(
+            Qt.AlignmentFlag.AlignLeft
+        )
+
+        theme_btn = QPushButton("🌙 / ☀️ Toggle Theme")
+        theme_btn.setObjectName("ribbonButton")
+        theme_btn.setMinimumSize(150, 45)
+        theme_btn.setToolTip("Switch between Light Mode and Dark Mode (Ctrl+T)")
+        theme_btn.clicked.connect(self.toggle_theme_requested.emit)
+
+        grid_btn = QPushButton("🌐 Toggle Grid")
+        grid_btn.setObjectName("ribbonButton")
+        grid_btn.setMinimumSize(140, 45)
+        grid_btn.setToolTip("Show/Hide plot grid lines (Ctrl+G)")
+        grid_btn.clicked.connect(self.toggle_grid_requested.emit)
+
+        zoom_btn = QPushButton("🔍 Fit All Signals")
+        zoom_btn.setObjectName("ribbonButton")
+        zoom_btn.setMinimumSize(140, 45)
+        zoom_btn.setToolTip("Fit zoom to all plotted signal data (Ctrl+R)")
+        zoom_btn.clicked.connect(self.reset_zoom_requested.emit)
+
+        export_btn = QPushButton("📷 Export Plot Image")
+        export_btn.setObjectName("ribbonButton")
+        export_btn.setMinimumSize(150, 45)
+        export_btn.setToolTip("Export current plot view as PNG image (Ctrl+E)")
+        export_btn.clicked.connect(self.export_plot_requested.emit)
+
+        layout.addWidget(theme_btn)
+        layout.addWidget(grid_btn)
+        layout.addWidget(zoom_btn)
+        layout.addWidget(export_btn)
 
         return widget
 

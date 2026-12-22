@@ -37,7 +37,8 @@ class BottomPanel(QWidget):
         self.status_icon.setStyleSheet("color: #76D435; font-size: 10pt;")
 
         self.status_text = QLabel("Ready")
-        self.status_text.setStyleSheet("font-weight: 600; color: #E8EDF4;")
+        self.status_text.setObjectName("metricValue")
+        self.status_text.setStyleSheet("font-weight: 600;")
 
         self.status_detail = QLabel("")
         self.status_detail.setObjectName("panelSubtitle")

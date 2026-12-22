@@ -13,13 +13,12 @@ from Traces.traces_import import TraceImporter
 from GUI.ui.loading_page import LoadingPage
 from Projects.project_manager import ProjectManager
 
-from PyQt6.QtWidgets import QMessageBox
-from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QAction
+from PyQt6.QtCore import Qt, QSettings
+from PyQt6.QtGui import QAction, QKeySequence
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QSplitter, QVBoxLayout, QWidget,
     QToolBar, QFileDialog, QStackedWidget, QLabel, QPushButton, QHBoxLayout,
-    QFrame, QProgressBar)
+    QFrame, QProgressBar, QMessageBox, QScrollArea)
 from GUI.ui import BottomPanel, LeftPanel, RightPanel, WorkspacePanel, WorkspaceRibbon
 
 
@@ -31,6 +30,10 @@ class SignalAnalyzerWindow(QMainWindow):
         self.trace_database = None
         self.decoded_database = None
         self.project_manager = ProjectManager()
+        self.settings = QSettings("KPIT", "AutomotiveSignalAnalyzer")
+        self.current_theme = str(self.settings.value("theme", "dark"))
+        self.grid_enabled = self.settings.value("grid_enabled", True, type=bool)
+
         self.setWindowTitle("Automotive Signal Analyzer")
         icon_path = resource_path("GUI/assets/app_icon.ico")
         if icon_path.exists():
@@ -48,6 +51,13 @@ class SignalAnalyzerWindow(QMainWindow):
         self._build_welcome_page()
         self._build_main_workspace()
 
+        # Menu bar & Actions
+        self._setup_menu_bar()
+        self._wire_ribbon_actions()
+
+        # Apply saved theme & grid preference
+        self.apply_theme(self.current_theme)
+
         # Show Loading Page initially
         self.central_stack.setCurrentIndex(0)
 
@@ -60,33 +70,201 @@ class SignalAnalyzerWindow(QMainWindow):
         )
 
     def _setup_menu_bar(self):
-        """Creates the native system main window menu bar."""
+        """Creates the native system main window menu bar with comprehensive options."""
         menu_bar = self.menuBar()
+        menu_bar.clear()
 
-        # File Menu
+        # ---------------- File Menu ----------------
         file_menu = menu_bar.addMenu("&File")
 
-        open_welcome_act = QAction("🏠 Go to Welcome Page", self)
-        open_welcome_act.triggered.connect(self._show_welcome_page)
-        file_menu.addAction(open_welcome_act)
+        welcome_act = QAction("🏠 Go to Welcome Page", self)
+        welcome_act.setShortcut(QKeySequence("Ctrl+W"))
+        welcome_act.triggered.connect(self._show_welcome_page)
+        file_menu.addAction(welcome_act)
+
+        workspace_act = QAction("📊 Analytics Workspace", self)
+        workspace_act.setShortcut(QKeySequence("Ctrl+M"))
+        workspace_act.triggered.connect(self._show_main_workspace)
+        file_menu.addAction(workspace_act)
+
+        file_menu.addSeparator()
+
+        load_can_act = QAction("📥 Load CAN Database...", self)
+        load_can_act.setShortcut(QKeySequence("Ctrl+Shift+C"))
+        load_can_act.triggered.connect(
+            lambda: self._exec_file_import_dialog("CAN", "CAN Databases (*.dbc *.xlsx *.xls *.csv)")
+        )
+        file_menu.addAction(load_can_act)
+
+        load_lin_act = QAction("📥 Load LIN Database...", self)
+        load_lin_act.setShortcut(QKeySequence("Ctrl+Shift+L"))
+        load_lin_act.triggered.connect(
+            lambda: self._exec_file_import_dialog("LIN", "LIN Description Files (*.ldf *.xlsx)")
+        )
+        file_menu.addAction(load_lin_act)
+
+        load_trace_act = QAction("📡 Load Trace File...", self)
+        load_trace_act.setShortcut(QKeySequence("Ctrl+Shift+T"))
+        load_trace_act.triggered.connect(
+            lambda: self._exec_file_import_dialog("CAN/LIN", "Trace Files (*.blf *.asc *.ttl)")
+        )
+        file_menu.addAction(load_trace_act)
+
+        file_menu.addSeparator()
+
+        clear_recent_act = QAction("🗑️ Clear Recent Projects", self)
+        clear_recent_act.triggered.connect(self.clear_recent_projects)
+        file_menu.addAction(clear_recent_act)
 
         file_menu.addSeparator()
 
         exit_act = QAction("❌ Exit Application", self)
+        exit_act.setShortcut(QKeySequence("Alt+F4"))
         exit_act.triggered.connect(self.close)
         file_menu.addAction(exit_act)
 
-        # View Menu
+        # ---------------- View Menu ----------------
         view_menu = menu_bar.addMenu("&View")
 
-        toggle_workspace_act = QAction("📊 Switch to Analytics Workspace", self)
-        toggle_workspace_act.triggered.connect(self._show_main_workspace)
-        view_menu.addAction(toggle_workspace_act)
+        theme_menu = view_menu.addMenu("🎨 Theme Mode")
 
-        # Help Menu
+        self.dark_mode_act = QAction("🌙 Dark Mode", self)
+        self.dark_mode_act.setCheckable(True)
+        self.dark_mode_act.triggered.connect(lambda: self.apply_theme("dark"))
+        theme_menu.addAction(self.dark_mode_act)
+
+        self.light_mode_act = QAction("☀️ Light Mode", self)
+        self.light_mode_act.setCheckable(True)
+        self.light_mode_act.triggered.connect(lambda: self.apply_theme("light"))
+        theme_menu.addAction(self.light_mode_act)
+
+        view_menu.addSeparator()
+
+        self.grid_act = QAction("🌐 Show Grid Lines", self)
+        self.grid_act.setCheckable(True)
+        self.grid_act.setChecked(self.grid_enabled)
+        self.grid_act.setShortcut(QKeySequence("Ctrl+G"))
+        self.grid_act.triggered.connect(self.toggle_grid)
+        view_menu.addAction(self.grid_act)
+
+        fit_view_act = QAction("🔍 Fit All Signals / Reset Zoom", self)
+        fit_view_act.setShortcut(QKeySequence("Ctrl+R"))
+        fit_view_act.triggered.connect(lambda: self.workspace.reset_zoom())
+        view_menu.addAction(fit_view_act)
+
+        export_act = QAction("📷 Export Plot View as Image...", self)
+        export_act.setShortcut(QKeySequence("Ctrl+E"))
+        export_act.triggered.connect(lambda: self.workspace.export_plot_image(self))
+        view_menu.addAction(export_act)
+
+        view_menu.addSeparator()
+
+        self.fullscreen_act = QAction("⛶ Fullscreen Mode", self)
+        self.fullscreen_act.setCheckable(True)
+        self.fullscreen_act.setShortcut(QKeySequence("F11"))
+        self.fullscreen_act.triggered.connect(self.toggle_fullscreen)
+        view_menu.addAction(self.fullscreen_act)
+
+        # ---------------- Help Menu ----------------
         help_menu = menu_bar.addMenu("&Help")
-        about_act = QAction("ℹ About", self)
+        about_act = QAction("ℹ️ About Automotive Signal Analyzer", self)
+        about_act.setShortcut(QKeySequence("F1"))
+        about_act.triggered.connect(self._show_about_dialog)
         help_menu.addAction(about_act)
+
+    def _wire_ribbon_actions(self):
+        if hasattr(self, "ribbon"):
+            self.ribbon.toggle_theme_requested.connect(self.toggle_theme)
+            self.ribbon.toggle_grid_requested.connect(self.toggle_grid)
+            self.ribbon.reset_zoom_requested.connect(lambda: self.workspace.reset_zoom())
+            self.ribbon.export_plot_requested.connect(lambda: self.workspace.export_plot_image(self))
+
+    def apply_theme(self, theme_name: str):
+        self.current_theme = theme_name
+        self.settings.setValue("theme", theme_name)
+
+        stylesheet_path = resource_path(f"GUI/ui/styles/{theme_name}_theme.qss")
+        if stylesheet_path.exists():
+            qss_content = stylesheet_path.read_text(encoding="utf-8")
+            app_inst = QApplication.instance()
+            if app_inst:
+                app_inst.setStyleSheet(qss_content)
+
+        if hasattr(self, "dark_mode_act"):
+            self.dark_mode_act.setChecked(theme_name == "dark")
+        if hasattr(self, "light_mode_act"):
+            self.light_mode_act.setChecked(theme_name == "light")
+
+        if hasattr(self, "workspace"):
+            self.workspace.apply_theme(theme_name)
+
+    def toggle_theme(self):
+        new_theme = "light" if self.current_theme == "dark" else "dark"
+        self.apply_theme(new_theme)
+        mode_str = "Light Mode" if new_theme == "light" else "Dark Mode"
+        if hasattr(self, "bottom_panel"):
+            self.bottom_panel.set_message(f"Switched theme to {mode_str}")
+
+    def toggle_grid(self):
+        self.grid_enabled = not self.grid_enabled
+        self.settings.setValue("grid_enabled", self.grid_enabled)
+        if hasattr(self, "grid_act"):
+            self.grid_act.setChecked(self.grid_enabled)
+        if hasattr(self, "workspace"):
+            self.workspace.set_grid_visible(self.grid_enabled)
+        grid_status = "enabled" if self.grid_enabled else "disabled"
+        if hasattr(self, "bottom_panel"):
+            self.bottom_panel.set_message(f"Grid lines {grid_status}")
+
+    def toggle_fullscreen(self):
+        if self.isFullScreen():
+            self.showMaximized()
+            if hasattr(self, "fullscreen_act"):
+                self.fullscreen_act.setChecked(False)
+        else:
+            self.showFullScreen()
+            if hasattr(self, "fullscreen_act"):
+                self.fullscreen_act.setChecked(True)
+
+    def clear_recent_projects(self):
+        reply = QMessageBox.question(
+            self,
+            "Clear Recent Projects",
+            "Are you sure you want to clear all recent projects history?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No
+        )
+        if reply == QMessageBox.StandardButton.Yes:
+            self.project_manager.cache.clear_all_projects()
+            self.refresh_recent_projects()
+            if hasattr(self, "bottom_panel"):
+                self.bottom_panel.set_message("Recent projects history cleared.")
+
+    def _show_about_dialog(self):
+        about_box = QMessageBox(self)
+        about_box.setWindowTitle("About Automotive Signal Analyzer")
+        about_box.setIcon(QMessageBox.Icon.Information)
+        about_box.setText(
+            "<h3>Automotive Signal Analyzer & Trace Decoder</h3>"
+            "<p><b>Version:</b> 1.0.0 (KPIT Internship Project)</p>"
+            "<p><b>Description:</b> Professional CAN & LIN signal visualization and diagnostic trace analysis tool.</p>"
+            "<p><b>Supported Protocols & Formats:</b></p>"
+            "<ul>"
+            "  <li>Communication DBs: <code>.dbc</code>, <code>.ldf</code>, <code>.xlsx</code>, <code>.csv</code></li>"
+            "  <li>Bus Traces: <code>.blf</code>, <code>.asc</code>, <code>.ttl</code></li>"
+            "</ul>"
+            "<p><b>Features & Capabilities:</b></p>"
+            "<ul>"
+            "  <li>Light & Dark Mode themes (Persists user settings)</li>"
+            "  <li>Synchronized multi-signal waveform plots</li>"
+            "  <li>Dual Cursor time-delta & point value inspectors</li>"
+            "  <li>Plot grid toggling & high-resolution PNG snapshot export</li>"
+            "  <li>Automatic project caching & recent projects management</li>"
+            "</ul>"
+            "<hr>"
+            "<p style='color: #16A34A; font-weight: 600;'>Built with Python 3, PyQt6, and PyQtGraph for KPIT Technologies.</p>"
+        )
+        about_box.exec()
 
     def _build_welcome_page(self):
         """Clean minimal welcome page with loading actions and recent projects."""
@@ -109,11 +287,8 @@ class SignalAnalyzerWindow(QMainWindow):
 
         # Welcome Text Header
         title_lbl = QLabel("AUTOMOTIVE SIGNAL ANALYZER\nAND TRACE DECODING SOFTWARE")
+        title_lbl.setObjectName("welcomeTitleLabel")
         title_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        title_lbl.setStyleSheet(
-            "font-size: 24px; font-weight: 700; color: #E8EDF4;"
-            "letter-spacing: 2px;"
-        )
 
         # Separator line with gradient fade
         separator = QFrame()
@@ -169,9 +344,7 @@ class SignalAnalyzerWindow(QMainWindow):
 
         # Status / Loading indicator
         self.welcome_status = QLabel("")
-        self.welcome_status.setStyleSheet(
-            "color: #4E5D72; font-size: 10pt;"
-        )
+        self.welcome_status.setObjectName("welcomeStatusLabel")
         self.welcome_status.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
         # =============================================
@@ -193,9 +366,24 @@ class SignalAnalyzerWindow(QMainWindow):
         recent_title.setObjectName("sectionTitle")
         recent_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
-        self.projects_layout = QHBoxLayout()
+        # Scrollable container for recent project cards
+        projects_scroll = QScrollArea()
+        projects_scroll.setWidgetResizable(True)
+        projects_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        projects_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        projects_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        projects_scroll.setStyleSheet("background: transparent;")
+        projects_scroll.setFixedHeight(190)
+
+        projects_container = QWidget()
+        projects_container.setStyleSheet("background: transparent;")
+
+        self.projects_layout = QHBoxLayout(projects_container)
+        self.projects_layout.setContentsMargins(10, 5, 10, 5)
         self.projects_layout.setSpacing(14)
-        self.projects_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.projects_layout.setAlignment(Qt.AlignmentFlag.AlignLeft)
+
+        projects_scroll.setWidget(projects_container)
 
         self.refresh_recent_projects()
 
@@ -217,7 +405,7 @@ class SignalAnalyzerWindow(QMainWindow):
         welcome_layout.addSpacing(12)
         welcome_layout.addWidget(recent_title, alignment=Qt.AlignmentFlag.AlignCenter)
         welcome_layout.addSpacing(10)
-        welcome_layout.addLayout(self.projects_layout)
+        welcome_layout.addWidget(projects_scroll)
         welcome_layout.addStretch(3)
 
         self.central_stack.addWidget(welcome_widget)  # Index 1

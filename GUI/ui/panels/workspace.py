@@ -140,6 +140,12 @@ class WorkspacePanel(QWidget):
         self._event_marker_items: list = []
 
         # --------------------------------------------------
+        # Theme & Grid state
+        # --------------------------------------------------
+        self._current_theme: str = "dark"
+        self._grid_enabled: bool = True
+
+        # --------------------------------------------------
         # pyqtgraph global config
         # --------------------------------------------------
 
@@ -246,6 +252,20 @@ class WorkspacePanel(QWidget):
         self.event_filter.currentTextChanged.connect(self.filter_events)
 
         layout.addWidget(self.event_filter)
+
+        layout.addWidget(self._vline())
+
+        # ---- Quick Options ----
+        self.grid_btn = self._toolbar_btn("🌐 Grid", "Toggle plot grid lines", 75)
+        self.grid_btn.setCheckable(True)
+        self.grid_btn.setChecked(True)
+        self.grid_btn.clicked.connect(lambda checked: self.set_grid_visible(checked))
+
+        self.export_btn = self._toolbar_btn("📷 Export", "Export plot view as image", 85)
+        self.export_btn.clicked.connect(lambda: self.export_plot_image())
+
+        layout.addWidget(self.grid_btn)
+        layout.addWidget(self.export_btn)
 
         layout.addStretch(1)
 
@@ -356,7 +376,8 @@ class WorkspacePanel(QWidget):
         for i, (field_label, attr) in enumerate(_fields):
             layout.addWidget(self._make_label(f"{field_label}:"))
             val_lbl = QLabel("—")
-            val_lbl.setStyleSheet("color:#E8EDF4; font-weight:600;")
+            val_lbl.setObjectName("inspectorValue")
+            val_lbl.setStyleSheet("font-weight:600;")
             setattr(self, attr, val_lbl)
             layout.addWidget(val_lbl)
             if i < len(_fields) - 1:
@@ -388,12 +409,17 @@ class WorkspacePanel(QWidget):
         plot: pg.PlotItem = self.plot_widget.addPlot()
 
         # ---- Visual styling ----
-        plot.showGrid(x=True, y=True, alpha=0.18)
+        is_dark = (self._current_theme == "dark")
+        alpha = 0.18 if is_dark else 0.25
+        plot.showGrid(x=self._grid_enabled, y=self._grid_enabled, alpha=alpha)
+
+        text_pen_color = "#7B8CA2" if is_dark else "#475569"
+        axis_pen_color = "#1E2A38" if is_dark else "#CBD5E1"
 
         for axis_name in ("bottom", "left"):
             ax = plot.getAxis(axis_name)
-            ax.setTextPen(pg.mkPen("#7B8CA2"))
-            ax.setPen(pg.mkPen("#1E2A38"))
+            ax.setTextPen(pg.mkPen(text_pen_color))
+            ax.setPen(pg.mkPen(axis_pen_color))
             ax.setStyle(tickLength=-6)
 
         plot.setLabel("bottom", "Time", units="s")
@@ -404,8 +430,9 @@ class WorkspacePanel(QWidget):
             plot.setLabel("left", "")
 
         # Title: signal name in signal color + unit badge
+        sub_color = "#4E5D72" if is_dark else "#64748B"
         unit_badge = (
-            f"<span style='color:#4E5D72; font-size:8pt;'>&nbsp;[{unit}]</span>"
+            f"<span style='color:{sub_color}; font-size:8pt;'>&nbsp;[{unit}]</span>"
             if unit else ""
         )
         plot.setTitle(
@@ -495,6 +522,93 @@ class WorkspacePanel(QWidget):
         self._recalculate_time_deltas()
 
     # ----------------------------------------------------------
+    # Theme & Display Customization Options
+    # ----------------------------------------------------------
+
+    def apply_theme(self, theme_name: str):
+        """
+        Dynamically update pyqtgraph plot styling to match application theme (light or dark).
+        """
+        self._current_theme = theme_name
+        is_dark = (theme_name == "dark")
+
+        bg_color = "#111820" if is_dark else "#FFFFFF"
+        fg_color = "#C8D1DC" if is_dark else "#1E293B"
+        text_pen_color = "#7B8CA2" if is_dark else "#475569"
+        axis_pen_color = "#1E2A38" if is_dark else "#CBD5E1"
+        alpha = 0.18 if is_dark else 0.25
+
+        pg.setConfigOptions(
+            background=bg_color,
+            foreground=fg_color,
+        )
+
+        if hasattr(self, "plot_widget"):
+            self.plot_widget.setBackground(bg_color)
+
+        for plot in self.charts.values():
+            plot.showGrid(x=self._grid_enabled, y=self._grid_enabled, alpha=alpha)
+            for axis_name in ("bottom", "left"):
+                ax = plot.getAxis(axis_name)
+                ax.setTextPen(pg.mkPen(text_pen_color))
+                ax.setPen(pg.mkPen(axis_pen_color))
+
+    def set_grid_visible(self, visible: bool):
+        """
+        Toggle grid lines on/off across all signal charts.
+        """
+        self._grid_enabled = visible
+        if hasattr(self, "grid_btn") and self.grid_btn.isChecked() != visible:
+            self.grid_btn.setChecked(visible)
+
+        alpha = 0.18 if self._current_theme == "dark" else 0.25
+        for plot in self.charts.values():
+            plot.showGrid(x=visible, y=visible, alpha=alpha)
+
+    def reset_zoom(self):
+        """
+        Reset view zoom on all signal plots to fit entire dataset range.
+        """
+        self.zoom_to_fit()
+
+    def export_plot_image(self, parent_window=None):
+        """
+        Export current signal plot canvas to an image file (PNG / JPEG).
+        """
+        from PyQt6.QtWidgets import QFileDialog, QMessageBox
+
+        if not self.charts:
+            QMessageBox.information(
+                parent_window or self,
+                "Export Plot Image",
+                "No active signal plots to export. Load a database and trace first."
+            )
+            return
+
+        file_path, _ = QFileDialog.getSaveFileName(
+            parent_window or self,
+            "Export Signal Plot View",
+            "signal_plot_view.png",
+            "PNG Image (*.png);;JPEG Image (*.jpg *.jpeg)"
+        )
+        if not file_path:
+            return
+
+        pixmap = self.plot_widget.grab()
+        if pixmap.save(file_path):
+            QMessageBox.information(
+                parent_window or self,
+                "Export Successful",
+                f"Plot image saved successfully to:\n{file_path}"
+            )
+        else:
+            QMessageBox.critical(
+                parent_window or self,
+                "Export Failed",
+                "Failed to save the image file."
+            )
+
+    # ----------------------------------------------------------
     # Signal Visibility & Removal
     # ----------------------------------------------------------
 
@@ -518,6 +632,15 @@ class WorkspacePanel(QWidget):
         self.plot_data.pop(signal_name, None)
         if curve is not None and curve in self.plot_data:
             self.plot_data.pop(curve, None)
+
+        # --- Unlink ALL plots' X-axes BEFORE removing anything ---
+        # If the plot being removed is the current master, the surviving
+        # plots would otherwise keep a stale reference to its ViewBox after
+        # it's destroyed below, causing "RuntimeError: wrapped C/C++ object
+        # of type ViewBox has been deleted" on every future zoom/resize.
+        plot.setXLink(None)
+        for p in self.charts.values():
+            p.setXLink(None)
 
         # Remove Cursor A line
         c1 = self._cursor1_lines.pop(signal_name, None)
@@ -577,7 +700,7 @@ class WorkspacePanel(QWidget):
         self.plot_widget.removeItem(plot)
 
         self.signal_plot_removed.emit(signal_name)
-        self._link_x_axes()
+        self._link_x_axes()  # rebuilds links fresh, only among surviving plots
         self._recalculate_time_deltas()
 
     # ==========================================================
@@ -992,12 +1115,15 @@ class WorkspacePanel(QWidget):
 
         # Physical value + unit
         if physical_value is not None:
-            try:
-                self._insp_value.setText(
-                    f"{float(physical_value):.4f} {unit}".strip()
-                )
-            except (TypeError, ValueError):
-                self._insp_value.setText(f"{physical_value} {unit}".strip())
+            from Decoding.value_converter import ValueConverter
+            formatted_val = ValueConverter.format_signal_value(
+                physical_value,
+                signal_name=signal_name,
+                unit=unit,
+                raw_value=raw_value
+            )
+            unit_suffix = f" {unit}" if unit and formatted_val not in ("Open", "Closed", "On", "Off", "Active", "Inactive") and not formatted_val.endswith(f" {unit}") else ""
+            self._insp_value.setText(f"{formatted_val}{unit_suffix}".strip())
         else:
             self._insp_value.setText("—")
 
@@ -1040,7 +1166,7 @@ class WorkspacePanel(QWidget):
     def _toolbar_btn(text: str, tip: str, width: int = 70) -> QPushButton:
         btn = QPushButton(text)
         btn.setObjectName("toolbarButton")
-        btn.setFixedWidth(width)
+        btn.setMinimumWidth(width)
         btn.setToolTip(tip)
         return btn
 
@@ -1052,3 +1178,4 @@ class WorkspacePanel(QWidget):
         sep.setStyleSheet("color:#1E2A38;")
         sep.setFixedWidth(1)
         return sep
+

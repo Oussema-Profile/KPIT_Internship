@@ -304,7 +304,8 @@ QLabel#heroValue {
     color: #76D435;
     font-size: 22pt;
     font-weight: 700;
-    padding: 4px 0;
+    min-height: 36px;
+    padding: 2px 0;
 }
 
 QLabel#statValue {
@@ -354,18 +355,42 @@ QGroupBox {
     background: #0F1419;
     border: 1px solid #1E2A38;
     border-radius: 8px;
-    color: #C8D1DC;
+    color: #76D435;
     font-weight: 600;
-    margin-top: 14px;
-    padding: 14px 12px 12px 12px;
+    margin-top: 20px;
+    padding-top: 28px;
+    padding-bottom: 12px;
+    padding-left: 12px;
+    padding-right: 12px;
 }
 
 QGroupBox::title {
     subcontrol-origin: margin;
     subcontrol-position: top left;
-    left: 12px;
+    left: 10px;
+    top: 2px;
     padding: 0 6px;
     color: #76D435;
+    font-weight: 700;
+}
+
+QLabel#inspectorValue {
+    color: #E8EDF4;
+    font-weight: 600;
+    font-size: 9.5pt;
+}
+
+QFrame#activeSignalRow {
+    background: #151C24;
+    border: 1px solid #1E2A38;
+    border-radius: 4px;
+}
+
+QCheckBox#activeSignalCheckBox {
+    font-size: 8.5pt;
+    color: #C8D1DC;
+    background: transparent;
+    border: none;
 }
 
 /* --- Tree Widget --- */
@@ -631,8 +656,10 @@ QToolTip {
 
 /* --- Form Labels (QFormLayout) --- */
 QFormLayout QLabel {
-    color: #4E5D72;
+    color: #7B8CA2;
     font-size: 9pt;
+    font-weight: 600;
+    min-height: 18px;
 }
 
 /* --- Message Box --- */

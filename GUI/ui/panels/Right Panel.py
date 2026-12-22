@@ -88,7 +88,6 @@ class RightPanel(QWidget):
             """
             font-weight:700;
             font-size:11pt;
-            color:#E8EDF4;
             """
         )
 
@@ -110,6 +109,10 @@ class RightPanel(QWidget):
         self.scale_value = QLabel("—")
         self.encoding_value = QLabel("—")
 
+        for val_lbl in (self.bus_value, self.frame_value, self.id_value,
+                        self.bit_value, self.scale_value, self.encoding_value):
+            val_lbl.setObjectName("inspectorValue")
+
 
         metadata = QGroupBox(
             "Signal Metadata"
@@ -120,13 +123,12 @@ class RightPanel(QWidget):
             metadata
         )
 
+        metadata_form.setContentsMargins(12, 24, 12, 12)
+        metadata_form.setVerticalSpacing(8)
+        metadata_form.setHorizontalSpacing(12)
+
         metadata_form.setLabelAlignment(
             Qt.AlignmentFlag.AlignRight
-        )
-
-
-        metadata_form.setSpacing(
-            10
         )
 
 
@@ -251,6 +253,7 @@ class RightPanel(QWidget):
         self.raw_hex = QLabel(
             "Raw: 0x00"
         )
+        self.raw_hex.setObjectName("inspectorValue")
 
         self.raw_hex.setAlignment(
             Qt.AlignmentFlag.AlignCenter
@@ -280,18 +283,17 @@ class RightPanel(QWidget):
             stats
         )
 
+        stats_layout.setContentsMargins(12, 24, 12, 12)
+        stats_layout.setVerticalSpacing(8)
+        stats_layout.setHorizontalSpacing(12)
 
-        self.min_val = QLabel(
-            "—"
-        )
 
-        self.max_val = QLabel(
-            "—"
-        )
+        self.min_val = QLabel("—")
+        self.max_val = QLabel("—")
+        self.avg_val = QLabel("—")
 
-        self.avg_val = QLabel(
-            "—"
-        )
+        for val_lbl in (self.min_val, self.max_val, self.avg_val):
+            val_lbl.setObjectName("inspectorValue")
 
 
         stats_layout.addRow(
@@ -329,18 +331,17 @@ class RightPanel(QWidget):
             point
         )
 
+        point_layout.setContentsMargins(12, 24, 12, 12)
+        point_layout.setVerticalSpacing(8)
+        point_layout.setHorizontalSpacing(12)
 
-        self.point_time = QLabel(
-            "—"
-        )
 
-        self.point_raw = QLabel(
-            "—"
-        )
+        self.point_time = QLabel("—")
+        self.point_raw = QLabel("—")
+        self.point_physical = QLabel("—")
 
-        self.point_physical = QLabel(
-            "—"
-        )
+        for val_lbl in (self.point_time, self.point_raw, self.point_physical):
+            val_lbl.setObjectName("inspectorValue")
 
 
         point_layout.addRow(
@@ -378,14 +379,16 @@ class RightPanel(QWidget):
             communication
         )
 
+        communication_layout.setContentsMargins(12, 24, 12, 12)
+        communication_layout.setVerticalSpacing(8)
+        communication_layout.setHorizontalSpacing(12)
 
-        self.event_type = QLabel(
-            "—"
-        )
 
-        self.frame_timestamp = QLabel(
-            "—"
-        )
+        self.event_type = QLabel("—")
+        self.frame_timestamp = QLabel("—")
+
+        for val_lbl in (self.event_type, self.frame_timestamp):
+            val_lbl.setObjectName("inspectorValue")
 
 
         communication_layout.addRow(
@@ -488,15 +491,26 @@ class RightPanel(QWidget):
 
         latest = signal_series.samples[-1]
 
+        from Decoding.value_converter import ValueConverter
+        val_table = getattr(signal, "value_table", {})
+        sig_len = getattr(signal, "signal_length", 0)
 
-        self.decoded_value.setText(
-            f"{latest.physical_value:.2f}"
+        formatted_latest = ValueConverter.format_signal_value(
+            latest.physical_value,
+            signal_name=signal.signal_name,
+            unit=signal.unit,
+            value_table=val_table,
+            signal_length=sig_len,
+            raw_value=latest.raw_value,
+            short_format=True
         )
 
+        self.decoded_value.setText(formatted_latest)
 
-        self.unit_value.setText(
-            signal.unit or ""
-        )
+        if formatted_latest in ("Open", "Closed", "On", "Off", "Active", "Inactive"):
+            self.unit_value.setText(f"({signal.unit})" if signal.unit else "(Status)")
+        else:
+            self.unit_value.setText(signal.unit or "")
 
 
         self.raw_hex.setText(
@@ -505,12 +519,16 @@ class RightPanel(QWidget):
 
 
         self.min_val.setText(
-            f"{min(values):.2f}"
+            ValueConverter.format_signal_value(
+                min(values), signal_name=signal.signal_name, value_table=val_table, signal_length=sig_len, short_format=True
+            )
         )
 
 
         self.max_val.setText(
-            f"{max(values):.2f}"
+            ValueConverter.format_signal_value(
+                max(values), signal_name=signal.signal_name, value_table=val_table, signal_length=sig_len, short_format=True
+            )
         )
 
 
@@ -557,9 +575,21 @@ class RightPanel(QWidget):
 
         # Physical value
 
-        self.point_physical.setText(
-            f"{sample.physical_value:.3f}"
+        from Decoding.value_converter import ValueConverter
+        sig_name = self.current_signal.signal_name if self.current_signal else ""
+        val_table = getattr(self.current_signal, "value_table", {}) if self.current_signal else {}
+        sig_len = getattr(self.current_signal, "signal_length", 0) if self.current_signal else 0
+
+        formatted_point = ValueConverter.format_signal_value(
+            sample.physical_value,
+            signal_name=sig_name,
+            unit=getattr(self.current_signal, "unit", "") if self.current_signal else "",
+            value_table=val_table,
+            signal_length=sig_len,
+            raw_value=sample.raw_value
         )
+
+        self.point_physical.setText(formatted_point)
 
 
         # Communication context
